@@ -17,6 +17,22 @@ class TestSections(unittest.TestCase):
         self.assertEqual(form["name"], "'jens'")
         self.assertNotIn("geheim", str(form))
 
+    def test_cookies_values_filtered(self):
+        from collective.sentry.extraction import _get_cookies
+
+        req = FakeRequest(
+            cookies={"__ac": "ticket", "auth_token": "jwt", "I18N_LANGUAGE": "nl"}
+        )
+        cookies = _get_cookies(req)
+        self.assertEqual(
+            cookies,
+            {
+                "__ac": "[Filtered]",
+                "auth_token": "[Filtered]",
+                "I18N_LANGUAGE": "[Filtered]",
+            },
+        )
+
     def test_request_info_extracts_http_headers_only(self):
         from collective.sentry.extraction import _get_request_info
 
