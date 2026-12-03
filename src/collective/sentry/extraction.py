@@ -32,7 +32,9 @@ def _get_form(request):
 
 
 def _get_cookies(request):
-    return {k: repr(v) for k, v in _filterPasswordFields(request.cookies.items())}
+    # Only the names: values such as __ac (plone.session) and auth_token
+    # (plone.restapi) are bearer credentials.
+    return {k: "[Filtered]" for k in request.cookies}
 
 
 def _get_lazyitems(request):
