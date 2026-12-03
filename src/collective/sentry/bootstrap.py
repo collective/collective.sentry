@@ -2,10 +2,10 @@
 
 from App.config import getConfiguration
 from collective.sentry.integration import ZopeIntegration
-from importlib.metadata import version
 from sentry_sdk.integrations.logging import LoggingIntegration
 
 import importlib
+import inspect
 import logging
 import os
 import sentry_sdk
@@ -15,9 +15,9 @@ logger = logging.getLogger(__name__)
 
 
 def _logging_integration():
-    if int(version("sentry-sdk").split(".", 1)[0]) < 3:
-        # Older 2.x releases use level for breadcrumbs and do not accept
-        # breadcrumb_level.
+    # sentry_sdk 2.x compatibility: level sets the breadcrumb level there,
+    # breadcrumb_level does not exist.
+    if "breadcrumb_level" not in inspect.signature(LoggingIntegration).parameters:
         return LoggingIntegration(level=logging.INFO, event_level=logging.ERROR)
     return LoggingIntegration(
         breadcrumb_level=logging.INFO, level=None, event_level=logging.ERROR

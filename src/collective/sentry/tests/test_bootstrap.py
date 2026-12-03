@@ -14,28 +14,37 @@ DSN = "https://x@example.com/1"
 
 
 class TestLoggingIntegration(unittest.TestCase):
-    def test_sdk_2_uses_level_for_breadcrumbs(self):
+    def _call_with(self, integration_class):
         from collective.sentry.bootstrap import _logging_integration
 
-        with (
-            mock.patch("collective.sentry.bootstrap.version", return_value="2.27.0"),
-            mock.patch("collective.sentry.bootstrap.LoggingIntegration") as integration,
+        with mock.patch(
+            "collective.sentry.bootstrap.LoggingIntegration", integration_class
         ):
-            _logging_integration()
-        integration.assert_called_once_with(
-            level=logging.INFO, event_level=logging.ERROR
+            return _logging_integration()
+
+    def test_sdk_2_uses_level_for_breadcrumbs(self):
+        class LoggingIntegration2:
+            def __init__(self, level=None, event_level=None, sentry_logs_level=None):
+                self.kwargs = dict(level=level, event_level=event_level)
+
+        integration = self._call_with(LoggingIntegration2)
+        self.assertEqual(
+            integration.kwargs, dict(level=logging.INFO, event_level=logging.ERROR)
         )
 
     def test_sdk_3_uses_breadcrumb_level(self):
-        from collective.sentry.bootstrap import _logging_integration
+        class LoggingIntegration3:
+            def __init__(self, level=None, event_level=None, breadcrumb_level=None):
+                self.kwargs = dict(
+                    level=level,
+                    event_level=event_level,
+                    breadcrumb_level=breadcrumb_level,
+                )
 
-        with (
-            mock.patch("collective.sentry.bootstrap.version", return_value="3.0.0"),
-            mock.patch("collective.sentry.bootstrap.LoggingIntegration") as integration,
-        ):
-            _logging_integration()
-        integration.assert_called_once_with(
-            breadcrumb_level=logging.INFO, level=None, event_level=logging.ERROR
+        integration = self._call_with(LoggingIntegration3)
+        self.assertEqual(
+            integration.kwargs,
+            dict(breadcrumb_level=logging.INFO, level=None, event_level=logging.ERROR),
         )
 
 
