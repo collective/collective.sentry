@@ -1,0 +1,6 @@
+Support sentry-sdk 3.x while keeping 2.x compatibility.
+Sensitive request headers (``Authorization``, ``Cookie`` and the like) in the request extra are now always filtered.
+Before, sentry-sdk 2.x with ``send_default_pii=True`` sent them unfiltered.
+With sentry-sdk 3.x, sites that call ``sentry_sdk.init()`` themselves must add a ``LoggingIntegration`` with ``event_level=logging.ERROR`` to keep reporting logged errors: sentry-sdk 3.x no longer enables it by default.
+See the README for an example.
+@gforcada

@@ -2,14 +2,26 @@
 
 from App.config import getConfiguration
 from collective.sentry.integration import ZopeIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 import importlib
+import inspect
 import logging
 import os
 import sentry_sdk
 import warnings
 
 logger = logging.getLogger(__name__)
+
+
+def _logging_integration():
+    # sentry_sdk 2.x compatibility: level sets the breadcrumb level there,
+    # breadcrumb_level does not exist.
+    if "breadcrumb_level" not in inspect.signature(LoggingIntegration).parameters:
+        return LoggingIntegration(level=logging.INFO, event_level=logging.ERROR)
+    return LoggingIntegration(
+        breadcrumb_level=logging.INFO, level=None, event_level=logging.ERROR
+    )
 
 
 def _load_integration(dotted):
@@ -46,7 +58,8 @@ def initialize_from_environ(environ=None):
         logger.info("SENTRY_DSN not set, Sentry reporting disabled")
         return False
 
-    integrations = [ZopeIntegration()]
+    # Sentry 3 does not enable logging automatically.
+    integrations = [ZopeIntegration(), _logging_integration()]
     raw = environ.get("SENTRY_INTEGRATIONS", "")
     for dotted in filter(None, (part.strip() for part in raw.split(","))):
         integrations.append(_load_integration(dotted)())

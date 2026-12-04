@@ -1,14 +1,51 @@
 from collective.sentry.tests.utils import CapturingTransport
 from collective.sentry.tests.utils import reset_sentry
+from unittest import mock
 from zope.component import getGlobalSiteManager
 from ZPublisher import WSGIPublisher
 from ZPublisher.interfaces import IPubFailure
 
+import logging
 import sentry_sdk
 import unittest
 import warnings
 
 DSN = "https://x@example.com/1"
+
+
+class TestLoggingIntegration(unittest.TestCase):
+    def _call_with(self, integration_class):
+        from collective.sentry.bootstrap import _logging_integration
+
+        with mock.patch(
+            "collective.sentry.bootstrap.LoggingIntegration", integration_class
+        ):
+            return _logging_integration()
+
+    def test_sdk_2_uses_level_for_breadcrumbs(self):
+        class LoggingIntegration2:
+            def __init__(self, level=None, event_level=None, sentry_logs_level=None):
+                self.kwargs = dict(level=level, event_level=event_level)
+
+        integration = self._call_with(LoggingIntegration2)
+        self.assertEqual(
+            integration.kwargs, dict(level=logging.INFO, event_level=logging.ERROR)
+        )
+
+    def test_sdk_3_uses_breadcrumb_level(self):
+        class LoggingIntegration3:
+            def __init__(self, level=None, event_level=None, breadcrumb_level=None):
+                self.kwargs = dict(
+                    level=level,
+                    event_level=event_level,
+                    breadcrumb_level=breadcrumb_level,
+                )
+
+        integration = self._call_with(LoggingIntegration3)
+        self.assertEqual(
+            integration.kwargs,
+            dict(breadcrumb_level=logging.INFO, level=None, event_level=logging.ERROR),
+        )
 
 
 class TestBootstrap(unittest.TestCase):
@@ -61,6 +98,13 @@ class TestBootstrap(unittest.TestCase):
         self.assertTrue(client.is_active())
         self.assertEqual(client.options["environment"], "testing")
         self.assertIsNotNone(client.get_integration(ZopeIntegration))
+
+    def test_initializes_with_error_log_capture(self):
+        from sentry_sdk.integrations.logging import LoggingIntegration
+
+        self._call(SENTRY_DSN=DSN)
+        integration = sentry_sdk.get_client().get_integration(LoggingIntegration)
+        self.assertIsNotNone(integration)
 
     def test_max_length_only_when_set(self):
         self._call(SENTRY_DSN=DSN)
