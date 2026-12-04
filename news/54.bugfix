@@ -1,2 +1,0 @@
-Stop sending cookie values to Sentry: only the cookie names are reported. The values included login credentials such as the plone.session ``__ac`` cookie and the plone.restapi ``auth_token``, which anyone with access to the Sentry project could use to log in as that user.
-[jladage]

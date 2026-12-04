@@ -1,3 +1,19 @@
+3.0.1 (2026-12-04)
+------------------
+
+Bug fixes:
+
+
+- Stop sending cookie values to Sentry: only the cookie names are reported. The values included login credentials such as the plone.session ``__ac`` cookie and the plone.restapi ``auth_token``, which anyone with access to the Sentry project could use to log in as that user.
+  [jladage] (#54)
+- Support sentry-sdk 3.x while keeping 2.x compatibility.
+  Sensitive request headers (``Authorization``, ``Cookie`` and the like) in the request extra are now always filtered.
+  Before, sentry-sdk 2.x with ``send_default_pii=True`` sent them unfiltered.
+  With sentry-sdk 3.x, sites that call ``sentry_sdk.init()`` themselves must add a ``LoggingIntegration`` with ``event_level=logging.ERROR`` to keep reporting logged errors: sentry-sdk 3.x no longer enables it by default.
+  See the README for an example.
+  @gforcada
+
+
 3.0.0 (2026-11-23)
 ------------------
 
