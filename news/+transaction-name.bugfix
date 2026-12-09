@@ -1,0 +1,3 @@
+Name the transaction after the path of the URL the visitor requested instead of the raw ``PATH_INFO``.
+Behind a reverse proxy that was the VirtualHostMonster path (``/VirtualHostBase/https/example.org:443/Plone/VirtualHostRoot/...``).
+[david-batranu]

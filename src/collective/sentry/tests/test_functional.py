@@ -3,6 +3,7 @@ from collective.sentry.tests.utils import captured_events
 from plone.app.testing import SITE_OWNER_NAME
 from plone.app.testing import SITE_OWNER_PASSWORD
 from plone.testing.zope import Browser
+from Products.SiteAccess.VirtualHostMonster import VirtualHostMonster
 
 import sentry_sdk
 import transaction
@@ -49,6 +50,18 @@ class TestBasicCapture(FunctionalBase):
             self.assertIn(key, event["extra"])
         self.assertEqual(event["user"]["id"], SITE_OWNER_NAME)
         self.assertIn("sentry-test-boom", event["transaction"])
+
+    def test_transaction_name_behind_virtual_host(self):
+        self.layer["app"]._setObject("virtual_hosting", VirtualHostMonster())
+        transaction.commit()
+        browser = self._browser()
+        browser.open(
+            "http://nohost/VirtualHostBase/https/example.org:443/plone"
+            "/VirtualHostRoot/@@sentry-test-boom"
+        )
+        events = self._events()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["transaction"], "/@@sentry-test-boom")
 
 
 class TestIgnoredExceptions(FunctionalBase):
