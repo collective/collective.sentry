@@ -2,6 +2,8 @@
 
 from AccessControl.SecurityManagement import getSecurityManager
 from AccessControl.users import nobody
+from urllib.parse import unquote
+from urllib.parse import urlsplit
 from zope.globalrequest import getRequest
 from ZPublisher.HTTPRequest import _filterPasswordFields
 
@@ -91,10 +93,27 @@ def _get_user(request):
     return info
 
 
+def _get_transaction_name(request):
+    # Behind a reverse proxy PATH_INFO is the VirtualHostMonster path
+    # (/VirtualHostBase/https/example.org:443/Plone/VirtualHostRoot/news),
+    # ACTUAL_URL is what the visitor asked for. Traversal sets it before its
+    # first step; without it (an error before traversal) keep the PATH_INFO
+    # name: getURL() is still only the server URL then.
+    url = request.get("ACTUAL_URL")
+    if url:
+        return unquote(urlsplit(url).path) or "/"
+
+
 def request_event_processor(event, hint):
     request = getRequest()
     if request is None:
         return event
+    # Replace the transaction name ZopeIntegration took from PATH_INFO when
+    # the request started; keep a name the application set itself.
+    if event.get("transaction") == request.environ.get("PATH_INFO", "/"):
+        name = _safe(_get_transaction_name, request)
+        if isinstance(name, str):
+            event["transaction"] = name
     extra = event.setdefault("extra", {})
     extra.setdefault("form", _safe(_get_form, request))
     extra.setdefault("cookies", _safe(_get_cookies, request))

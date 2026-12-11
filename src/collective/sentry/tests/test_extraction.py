@@ -106,14 +106,14 @@ class TestSections(unittest.TestCase):
 
 
 class TestProcessor(unittest.TestCase):
-    def _run(self, request):
+    def _run(self, request, **event):
         from collective.sentry.extraction import request_event_processor
 
         import zope.globalrequest
 
         zope.globalrequest.setRequest(request)
         try:
-            return request_event_processor({"extra": {}}, {})
+            return request_event_processor({"extra": {}, **event}, {})
         finally:
             zope.globalrequest.clearRequest()
 
@@ -122,6 +122,36 @@ class TestProcessor(unittest.TestCase):
         self.assertEqual(event["extra"]["form"]["q"], "'fish'")
         for key in ("cookies", "lazy items", "other", "request"):
             self.assertIn(key, event["extra"])
+
+    def test_transaction_name_drops_virtual_host_path(self):
+        path = "/VirtualHostBase/https/example.org:443/plone/VirtualHostRoot/view"
+        request = FakeRequest(
+            environ={"PATH_INFO": path},
+            other={"ACTUAL_URL": "https://example.org/view"},
+        )
+        event = self._run(request, transaction=path)
+        self.assertEqual(event["transaction"], "/view")
+
+    def test_transaction_name_kept_before_traversal(self):
+        path = "/VirtualHostBase/https/example.org:443/plone/VirtualHostRoot/view"
+        # No ACTUAL_URL yet: getURL() is only the server URL.
+        request = FakeRequest(environ={"PATH_INFO": path}, url="https://example.org")
+        event = self._run(request, transaction=path)
+        self.assertEqual(event["transaction"], path)
+
+    def test_transaction_name_is_unquoted(self):
+        # WSGI decodes PATH_INFO as latin-1, ACTUAL_URL is quoted UTF-8.
+        request = FakeRequest(
+            environ={"PATH_INFO": "/plone/caf\xc3\xa9"},
+            other={"ACTUAL_URL": "http://nohost/plone/caf%C3%A9"},
+        )
+        event = self._run(request, transaction="/plone/caf\xc3\xa9")
+        self.assertEqual(event["transaction"], "/plone/café")
+
+    def test_transaction_name_set_by_application_is_kept(self):
+        request = FakeRequest(environ={"PATH_INFO": "/plone/view"})
+        event = self._run(request, transaction="nightly-import")
+        self.assertEqual(event["transaction"], "nightly-import")
 
     def test_no_request_returns_event_unchanged(self):
         from collective.sentry.extraction import request_event_processor
