@@ -1,0 +1,3 @@
+Run the CI checks on pull requests from forks too, so they can no longer be merged untested.
+Add `make ci`, which runs the same checks and tests as CI, including the sentry-sdk 2.x tests.
+[jladage]
