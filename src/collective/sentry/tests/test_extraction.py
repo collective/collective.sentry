@@ -142,11 +142,11 @@ class TestProcessor(unittest.TestCase):
     def test_transaction_name_is_unquoted(self):
         # WSGI decodes PATH_INFO as latin-1, ACTUAL_URL is quoted UTF-8.
         request = FakeRequest(
-            environ={"PATH_INFO": "/plone/caf\xc3\xa9"},
-            other={"ACTUAL_URL": "http://nohost/plone/caf%C3%A9"},
+            environ={"PATH_INFO": "/plone/\xc3\xa9t\xc3\xa9"},
+            other={"ACTUAL_URL": "http://nohost/plone/%C3%A9t%C3%A9"},
         )
-        event = self._run(request, transaction="/plone/caf\xc3\xa9")
-        self.assertEqual(event["transaction"], "/plone/café")
+        event = self._run(request, transaction="/plone/\xc3\xa9t\xc3\xa9")
+        self.assertEqual(event["transaction"], "/plone/été")
 
     def test_transaction_name_set_by_application_is_kept(self):
         request = FakeRequest(environ={"PATH_INFO": "/plone/view"})
