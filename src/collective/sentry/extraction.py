@@ -2,6 +2,7 @@
 
 from AccessControl.SecurityManagement import getSecurityManager
 from AccessControl.users import nobody
+from urllib.parse import unquote
 from urllib.parse import urlsplit
 from zope.globalrequest import getRequest
 from ZPublisher.HTTPRequest import _filterPasswordFields
@@ -95,10 +96,12 @@ def _get_user(request):
 def _get_transaction_name(request):
     # Behind a reverse proxy PATH_INFO is the VirtualHostMonster path
     # (/VirtualHostBase/https/example.org:443/Plone/VirtualHostRoot/news),
-    # the URL is what the visitor asked for. ACTUAL_URL is only set once
-    # traversal has finished.
-    url = request.get("ACTUAL_URL") or request.getURL()
-    return urlsplit(url).path or "/"
+    # ACTUAL_URL is what the visitor asked for. Traversal sets it before its
+    # first step; without it (an error before traversal) keep the PATH_INFO
+    # name: getURL() is still only the server URL then.
+    url = request.get("ACTUAL_URL")
+    if url:
+        return unquote(urlsplit(url).path) or "/"
 
 
 def request_event_processor(event, hint):

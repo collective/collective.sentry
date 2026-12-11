@@ -132,14 +132,21 @@ class TestProcessor(unittest.TestCase):
         event = self._run(request, transaction=path)
         self.assertEqual(event["transaction"], "/view")
 
-    def test_transaction_name_uses_url_while_traversing(self):
+    def test_transaction_name_kept_before_traversal(self):
         path = "/VirtualHostBase/https/example.org:443/plone/VirtualHostRoot/view"
-        # No ACTUAL_URL yet: traversal failed when it had reached /folder.
-        request = FakeRequest(
-            environ={"PATH_INFO": path}, url="https://example.org/folder"
-        )
+        # No ACTUAL_URL yet: getURL() is only the server URL.
+        request = FakeRequest(environ={"PATH_INFO": path}, url="https://example.org")
         event = self._run(request, transaction=path)
-        self.assertEqual(event["transaction"], "/folder")
+        self.assertEqual(event["transaction"], path)
+
+    def test_transaction_name_is_unquoted(self):
+        # WSGI decodes PATH_INFO as latin-1, ACTUAL_URL is quoted UTF-8.
+        request = FakeRequest(
+            environ={"PATH_INFO": "/plone/caf\xc3\xa9"},
+            other={"ACTUAL_URL": "http://nohost/plone/caf%C3%A9"},
+        )
+        event = self._run(request, transaction="/plone/caf\xc3\xa9")
+        self.assertEqual(event["transaction"], "/plone/café")
 
     def test_transaction_name_set_by_application_is_kept(self):
         request = FakeRequest(environ={"PATH_INFO": "/plone/view"})
