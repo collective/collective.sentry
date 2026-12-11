@@ -47,6 +47,118 @@ class TestLoggingIntegration(unittest.TestCase):
             dict(breadcrumb_level=logging.INFO, level=None, event_level=logging.ERROR),
         )
 
+    def test_sdk_2_logs_level(self):
+        from collective.sentry.bootstrap import _logging_integration
+
+        class LoggingIntegration2:
+            def __init__(self, level=None, event_level=None, sentry_logs_level=None):
+                self.sentry_logs_level = sentry_logs_level
+
+        with mock.patch(
+            "collective.sentry.bootstrap.LoggingIntegration", LoggingIntegration2
+        ):
+            integration = _logging_integration(logging.WARNING)
+        self.assertEqual(integration.sentry_logs_level, logging.WARNING)
+
+    def test_sdk_3_logs_level(self):
+        from collective.sentry.bootstrap import _logging_integration
+
+        class LoggingIntegration3:
+            def __init__(self, level=None, event_level=None, breadcrumb_level=None):
+                self.level = level
+
+        with mock.patch(
+            "collective.sentry.bootstrap.LoggingIntegration", LoggingIntegration3
+        ):
+            integration = _logging_integration(logging.WARNING)
+        self.assertEqual(integration.level, logging.WARNING)
+
+
+class TestLogsOptions(unittest.TestCase):
+    def _call_with(self, integration_class, client_constructor):
+        from collective.sentry.bootstrap import _logs_options
+
+        with (
+            mock.patch(
+                "collective.sentry.bootstrap.LoggingIntegration", integration_class
+            ),
+            mock.patch(
+                "collective.sentry.bootstrap.ClientConstructor", client_constructor
+            ),
+        ):
+            return _logs_options()
+
+    class LoggingIntegration2:
+        def __init__(self, level=None, event_level=None, sentry_logs_level=None):
+            pass
+
+    def test_sdk_2_enable_logs(self):
+        class ClientConstructor:
+            def __init__(self, dsn=None, enable_logs=False, _experiments=None):
+                pass
+
+        self.assertEqual(
+            self._call_with(self.LoggingIntegration2, ClientConstructor),
+            {"enable_logs": True},
+        )
+
+    def test_sdk_2_before_2_48_experiments(self):
+        class ClientConstructor:
+            def __init__(self, dsn=None, _experiments=None):
+                pass
+
+        self.assertEqual(
+            self._call_with(self.LoggingIntegration2, ClientConstructor),
+            {"_experiments": {"enable_logs": True}},
+        )
+
+    def test_sdk_3_needs_no_option(self):
+        class LoggingIntegration3:
+            def __init__(self, level=None, event_level=None, breadcrumb_level=None):
+                pass
+
+        class ClientConstructor:
+            def __init__(self, dsn=None, _experiments=None):
+                pass
+
+        self.assertEqual(self._call_with(LoggingIntegration3, ClientConstructor), {})
+
+
+class TestLogsLevel(unittest.TestCase):
+    def _call(self, **env):
+        from collective.sentry.bootstrap import _logs_level
+
+        return _logs_level(env)
+
+    def test_off_by_default(self):
+        self.assertIsNone(self._call())
+        self.assertIsNone(self._call(SENTRY_LOGS_LEVEL="DEBUG"))
+
+    def test_off(self):
+        for value in ("0", "false", "No", "off", ""):
+            self.assertIsNone(self._call(SENTRY_ENABLE_LOGS=value), value)
+
+    def test_on_defaults_to_info(self):
+        for value in ("1", "true", "Yes", "ON"):
+            self.assertEqual(self._call(SENTRY_ENABLE_LOGS=value), logging.INFO)
+
+    def test_level_name_or_number(self):
+        self.assertEqual(
+            self._call(SENTRY_ENABLE_LOGS="1", SENTRY_LOGS_LEVEL="warning"),
+            logging.WARNING,
+        )
+        self.assertEqual(self._call(SENTRY_ENABLE_LOGS="1", SENTRY_LOGS_LEVEL="25"), 25)
+
+    def test_malformed_enable_raises_clear_error(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            self._call(SENTRY_ENABLE_LOGS="enabled")
+        self.assertIn("SENTRY_ENABLE_LOGS", str(ctx.exception))
+
+    def test_malformed_level_raises_clear_error(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            self._call(SENTRY_ENABLE_LOGS="1", SENTRY_LOGS_LEVEL="LOUD")
+        self.assertIn("SENTRY_LOGS_LEVEL", str(ctx.exception))
+
 
 class TestBootstrap(unittest.TestCase):
     def setUp(self):
@@ -139,6 +251,43 @@ class TestBootstrap(unittest.TestCase):
         with self.assertRaises(RuntimeError) as ctx:
             self._call(SENTRY_DSN=DSN, SENTRY_INTEGRATIONS="BadName")
         self.assertIn("SENTRY_INTEGRATIONS", str(ctx.exception))
+
+    def _sent_logs(self, **env):
+        """Bootstrap with env, log one record per level; the log bodies sent."""
+        transport = CapturingTransport()
+        init = sentry_sdk.init
+
+        def init_with_transport(*args, **kwargs):
+            return init(*args, transport=transport, **kwargs)
+
+        with mock.patch.object(sentry_sdk, "init", init_with_transport):
+            self.assertTrue(self._call(SENTRY_DSN=DSN, **env))
+        logger = logging.getLogger("collective.sentry.tests.logs")
+        logger.setLevel(logging.DEBUG)
+        logger.info("info message")
+        logger.warning("warning message")
+        sentry_sdk.get_client().flush()
+        bodies = []
+        for envelope in transport.envelopes:
+            for item in envelope.items:
+                if item.type == "log":
+                    bodies.extend(log["body"] for log in item.payload.json["items"])
+        return bodies
+
+    def test_logs_off_by_default(self):
+        self.assertEqual(self._sent_logs(), [])
+
+    def test_logs_sent_when_enabled(self):
+        self.assertEqual(
+            self._sent_logs(SENTRY_ENABLE_LOGS="1"),
+            ["info message", "warning message"],
+        )
+
+    def test_logs_level(self):
+        self.assertEqual(
+            self._sent_logs(SENTRY_ENABLE_LOGS="1", SENTRY_LOGS_LEVEL="WARNING"),
+            ["warning message"],
+        )
 
     def test_project_tag_set(self):
         self._call(SENTRY_DSN=DSN, SENTRY_PROJECT="portal")
