@@ -124,13 +124,20 @@ test: $(VENV_FOLDER) ## Run the tests in the local environment
 test-zope: ## Run the unit tests against plain Zope, without Plone (tox -e zope)
 	@$(TOX) -e zope
 
+.PHONY: test-sentry2
+test-sentry2: ## Run the tests with sentry-sdk 2.x (tox -e sentry2.x)
+	@$(TOX) -e sentry2.x
+
 .PHONY: test-all
-test-all: ## Run the tests on all supported Python versions (tox)
-	@$(TOX) -e $$($(TOX) list --no-desc | grep -E '^py[0-9]+-plone' | paste -sd, -),zope
+test-all: ## Run the tests CI runs: all supported Python versions, plain Zope and sentry-sdk 2.x (tox)
+	@$(TOX) -e $$($(TOX) list --no-desc | grep -E '^py[0-9]+-plone' | paste -sd, -),zope,sentry2.x
 
 .PHONY: test-coverage
 test-coverage: ## Run the tests with coverage (tox -e coverage)
 	@$(TOX) -e coverage
+
+.PHONY: ci
+ci: qa test-all ## Run everything CI runs on a push or pull request
 
 .PHONY: release
 release: ## Create a release
