@@ -1,5 +1,6 @@
 from collective.sentry.tests.plone_layer import SENTRY_FUNCTIONAL_TESTING
 from collective.sentry.tests.utils import captured_events
+from collective.sentry.tests.utils import captured_transactions
 from plone.app.testing import SITE_OWNER_NAME
 from plone.app.testing import SITE_OWNER_PASSWORD
 from plone.testing.zope import Browser
@@ -145,3 +146,66 @@ class TestScopeIsolation(FunctionalBase):
         self.assertEqual(len(events), 2)
         self.assertIn("first", events[0]["extra"]["form"])
         self.assertNotIn("first", events[1]["extra"]["form"])
+
+
+class TestTracing(FunctionalBase):
+    def setUp(self):
+        super().setUp()
+        self.options = sentry_sdk.get_client().options
+        self._sample_rate = self.options["traces_sample_rate"]
+        self.options["traces_sample_rate"] = 1.0
+
+    def tearDown(self):
+        self.options["traces_sample_rate"] = self._sample_rate
+
+    def _transactions(self):
+        sentry_sdk.get_client().flush()
+        return captured_transactions(self.transport)
+
+    def test_no_transactions_without_sample_rate(self):
+        self.options["traces_sample_rate"] = None
+        self._browser().open(self.portal.absolute_url())
+        self.assertEqual(self._transactions(), [])
+
+    def test_one_transaction_per_request(self):
+        browser = self._browser()
+        browser.open(self.portal.absolute_url() + "?q=fish")
+        browser.open(self.portal.absolute_url() + "/no-such-page")
+        transactions = self._transactions()
+        self.assertEqual(
+            [(t["name"], t["status"]) for t in transactions],
+            [("/plone", 200), ("/plone/no-such-page", 404)],
+        )
+
+    def test_no_request_data_in_transactions(self):
+        self._browser().open(self.portal.absolute_url() + "?q=fish")
+        (transaction_,) = self._transactions()
+        for key in ("form", "cookies", "lazy items", "other", "request"):
+            self.assertNotIn(key, transaction_["extra"])
+
+    def test_error_shares_the_trace(self):
+        self._browser().open(self.portal.absolute_url() + "/@@sentry-test-boom")
+        (transaction_,) = self._transactions()
+        self.assertEqual(transaction_["status"], 500)
+        (event,) = captured_events(self.transport)
+        self.assertEqual(
+            event["contexts"]["trace"]["trace_id"], transaction_["trace_id"]
+        )
+
+    def test_continues_incoming_trace(self):
+        trace_id = "771a43a4192642f0b136d5159a501700"
+        browser = self._browser()
+        browser.addHeader("sentry-trace", f"{trace_id}-1234567890abcdef-1")
+        browser.open(self.portal.absolute_url())
+        (transaction_,) = self._transactions()
+        self.assertEqual(transaction_["trace_id"], trace_id)
+
+    def test_name_behind_virtual_host(self):
+        self.layer["app"]._setObject("virtual_hosting", VirtualHostMonster())
+        transaction.commit()
+        self._browser().open(
+            "http://nohost/VirtualHostBase/https/example.org:443/plone"
+            "/VirtualHostRoot/"
+        )
+        (transaction_,) = self._transactions()
+        self.assertEqual(transaction_["name"], "/")

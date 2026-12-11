@@ -72,6 +72,20 @@ def _logs_level(environ):
     return level
 
 
+def _traces_sample_rate(raw):
+    """The share of requests timed for performance monitoring, 0 to 1."""
+    try:
+        rate = float(raw)
+    except ValueError:
+        rate = -1.0
+    if not 0.0 <= rate <= 1.0:
+        raise RuntimeError(
+            "Environment variable SENTRY_TRACES_SAMPLE_RATE is malformed "
+            f"(expected a number from 0 to 1): {raw}"
+        )
+    return rate
+
+
 def _load_integration(dotted):
     module_path, _, name = dotted.rpartition(".")
     try:
@@ -125,6 +139,10 @@ def initialize_from_environ(environ=None):
             ) from exc
     if logs_level is not None:
         extra_options.update(_logs_options())
+    if "SENTRY_TRACES_SAMPLE_RATE" in environ:
+        extra_options["traces_sample_rate"] = _traces_sample_rate(
+            environ["SENTRY_TRACES_SAMPLE_RATE"]
+        )
 
     sentry_sdk.init(
         dsn=dsn,

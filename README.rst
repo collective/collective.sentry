@@ -46,6 +46,9 @@ Features
   keeps ``INFO`` records as breadcrumbs of the event.
 - Optionally sends log records as
   `Sentry logs <https://docs.sentry.io/platforms/python/logs/>`__.
+- Optionally times requests for
+  `performance monitoring <https://docs.sentry.io/platforms/python/tracing/>`__,
+  continuing the trace of the caller, such as Volto.
 - Adds the request data to each event, with passwords, cookie values and
   credential headers filtered out.
 - Names the Sentry transaction after the URL path the visitor requested,
@@ -142,6 +145,11 @@ Environment variables of collective.sentry
      - ``INFO``
      - The lowest level sent as Sentry logs, as a name (``WARNING``) or a
        number (``30``). Only used when ``SENTRY_ENABLE_LOGS`` is on.
+   * - ``SENTRY_TRACES_SAMPLE_RATE``
+     - not set
+     - The share of requests timed for performance monitoring, from ``0``
+       to ``1``, for example ``0.1`` for one request in ten; see
+       `Performance monitoring`_. Not set: no requests are timed.
    * - ``SENTRY_INTEGRATIONS``
      - not set
      - Comma-separated dotted names of additional sentry-sdk integration
@@ -157,8 +165,9 @@ Environment variables of collective.sentry
        error. Setting it gives a ``DeprecationWarning``.
 
 A malformed value of ``SENTRY_ENABLE_LOGS``, ``SENTRY_LOGS_LEVEL``,
-``SENTRY_INTEGRATIONS`` or ``SENTRY_MAX_LENGTH`` stops the instance at
-startup with an error that names the variable.
+``SENTRY_TRACES_SAMPLE_RATE``, ``SENTRY_INTEGRATIONS`` or
+``SENTRY_MAX_LENGTH`` stops the instance at startup with an error that
+names the variable.
 
 Environment variables read by sentry-sdk
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -222,6 +231,47 @@ The package turns logs on the way the installed sentry-sdk expects: the
 of the ``LoggingIntegration`` for 3.x.
 
 
+Performance monitoring
+----------------------
+
+With ``SENTRY_TRACES_SAMPLE_RATE`` set, the package times a share of the
+requests as Sentry transactions::
+
+    SENTRY_TRACES_SAMPLE_RATE=0.1
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Aspect
+     - Behaviour
+   * - Transaction
+     - One per publishing attempt, with operation ``http.server``. A request
+       that Zope retries after a ``ConflictError`` gives one transaction
+       per attempt.
+   * - Name
+     - The URL path the visitor requested, as for the errors. The name has
+       source ``url``, so Sentry can group paths of the same shape.
+   * - Status
+     - The HTTP status of the response. An exception that no exception view
+       handles counts as ``500``.
+   * - Trace
+     - Continued from the ``sentry-trace`` and ``baggage`` headers of the
+       caller, for example Volto or a proxy with Sentry. Errors of the
+       request belong to the same trace.
+   * - Spans
+     - Spans of other sentry-sdk integrations, such as outgoing HTTP
+       requests, appear inside the transaction.
+   * - Request data
+     - Transactions carry no form data, cookies or request extras; those
+       are added to error events only.
+
+sentry-sdk 2.x sends the transactions as transaction events, 3.x as spans.
+When you initialize the SDK yourself, set ``traces_sample_rate`` or a
+``traces_sampler``; the sampling context contains the WSGI environ as
+``wsgi_environ``.
+
+
 Initializing the SDK yourself
 -----------------------------
 
@@ -261,8 +311,9 @@ it, logged errors are not reported. With sentry-sdk 2.x, use
 ``LoggingIntegration(level=logging.INFO, event_level=logging.ERROR)``
 instead.
 
-``ZopeIntegration`` adds the request data, the transaction name and the
-handling of ignored exceptions; ``before_send`` is free for your own use.
+``ZopeIntegration`` adds the request data, the transaction name, the
+handling of ignored exceptions and the timing of requests;
+``before_send`` is free for your own use.
 
 
 What gets reported

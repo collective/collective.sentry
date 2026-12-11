@@ -45,6 +45,16 @@ class FakeRequest:
         return self.other.get(key, default)
 
 
+class FakeResponse:
+    """Duck-types the response status the tracing reads."""
+
+    def __init__(self, status=200):
+        self.status = status
+
+    def getStatus(self):
+        return self.status
+
+
 class CapturingTransport(sentry_sdk.transport.Transport):
     """Collects envelopes instead of sending them."""
 
@@ -58,6 +68,41 @@ class CapturingTransport(sentry_sdk.transport.Transport):
 
 def captured_events(transport):
     return [e.get_event() for e in transport.envelopes if e.get_event()]
+
+
+def captured_transactions(transport):
+    """Name, HTTP status and trace id of each transaction sent.
+
+    sentry_sdk 2.x sends transaction events, 3.x sends root spans.
+    """
+    transactions = []
+    for envelope in transport.envelopes:
+        for item in envelope.items:
+            payload = item.payload.json
+            if item.type == "transaction":
+                transactions.append(
+                    {
+                        "name": payload["transaction"],
+                        "status": payload["contexts"]["response"]["status_code"],
+                        "trace_id": payload["contexts"]["trace"]["trace_id"],
+                        "extra": payload.get("extra", {}),
+                    }
+                )
+            elif item.type == "span":
+                for span in payload["items"]:
+                    if span.get("is_segment"):
+                        attributes = span["attributes"]
+                        transactions.append(
+                            {
+                                "name": span["name"],
+                                "status": attributes["http.response.status_code"][
+                                    "value"
+                                ],
+                                "trace_id": span["trace_id"],
+                                "extra": {},
+                            }
+                        )
+    return transactions
 
 
 def reset_sentry():

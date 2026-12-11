@@ -2,6 +2,7 @@
 
 from collective.sentry.capture import on_pub_failure
 from collective.sentry.extraction import request_event_processor
+from collective.sentry.tracing import request_span
 from sentry_sdk.integrations import Integration
 from zope.component import provideHandler
 from ZPublisher import WSGIPublisher
@@ -45,8 +46,9 @@ class ZopeIntegration(Integration):
                 scope.set_transaction_name(
                     request.environ.get("PATH_INFO", "/"), source="url"
                 )
-                with original(request, response, *args, **kw):
-                    yield
+                with request_span(request, response):
+                    with original(request, response, *args, **kw):
+                        yield
 
         sentry_transaction_pubevents._sentry_wrapped = True
         WSGIPublisher.transaction_pubevents = sentry_transaction_pubevents

@@ -114,6 +114,9 @@ def request_event_processor(event, hint):
         name = _safe(_get_transaction_name, request)
         if isinstance(name, str):
             event["transaction"] = name
+    if event.get("type") == "transaction":
+        # Performance data (sentry_sdk 2.x): the request data belongs to errors.
+        return event
     extra = event.setdefault("extra", {})
     extra.setdefault("form", _safe(_get_form, request))
     extra.setdefault("cookies", _safe(_get_cookies, request))
