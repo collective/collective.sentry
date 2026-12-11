@@ -2,6 +2,7 @@
 
 from App.config import getConfiguration
 from collective.sentry.integration import ZopeIntegration
+from sentry_sdk.consts import ClientConstructor
 from sentry_sdk.integrations.logging import LoggingIntegration
 
 import importlib
@@ -14,14 +15,61 @@ import warnings
 logger = logging.getLogger(__name__)
 
 
-def _logging_integration():
-    # sentry_sdk 2.x compatibility: level sets the breadcrumb level there,
-    # breadcrumb_level does not exist.
-    if "breadcrumb_level" not in inspect.signature(LoggingIntegration).parameters:
-        return LoggingIntegration(level=logging.INFO, event_level=logging.ERROR)
+def _is_sdk_2():
+    # sentry_sdk 2.x has no breadcrumb_level: level sets the breadcrumb level.
+    return "breadcrumb_level" not in inspect.signature(LoggingIntegration).parameters
+
+
+def _logging_integration(logs_level=None):
+    """Logged errors as events; records from logs_level up as Sentry logs."""
+    if _is_sdk_2():
+        kwargs = {}
+        if logs_level is not None:
+            kwargs["sentry_logs_level"] = logs_level
+        return LoggingIntegration(
+            level=logging.INFO, event_level=logging.ERROR, **kwargs
+        )
     return LoggingIntegration(
-        breadcrumb_level=logging.INFO, level=None, event_level=logging.ERROR
+        breadcrumb_level=logging.INFO, level=logs_level, event_level=logging.ERROR
     )
+
+
+def _logs_options():
+    """The sentry_sdk.init() options that turn Sentry logs on."""
+    if not _is_sdk_2():
+        # The LoggingIntegration level is all sentry_sdk 3.x needs.
+        return {}
+    # sentry_sdk 2.48 made enable_logs a top-level option.
+    init_parameters = inspect.signature(ClientConstructor.__init__).parameters
+    if "enable_logs" in init_parameters:
+        return {"enable_logs": True}
+    return {"_experiments": {"enable_logs": True}}
+
+
+_TRUE = ("1", "true", "yes", "on")
+_FALSE = ("", "0", "false", "no", "off")
+
+
+def _logs_level(environ):
+    """The level from which log records go to Sentry as logs; None for off."""
+    raw_enable = environ.get("SENTRY_ENABLE_LOGS", "").strip().lower()
+    if raw_enable not in _TRUE + _FALSE:
+        raise RuntimeError(
+            "Environment variable SENTRY_ENABLE_LOGS is malformed "
+            f"(expected true or false): {raw_enable}"
+        )
+    if raw_enable in _FALSE:
+        return None
+    raw_level = environ.get("SENTRY_LOGS_LEVEL", "INFO").strip()
+    if raw_level.isdigit():
+        return int(raw_level)
+    level = logging.getLevelName(raw_level.upper())
+    if not isinstance(level, int):
+        raise RuntimeError(
+            "Environment variable SENTRY_LOGS_LEVEL is malformed "
+            f"(expected a level name such as WARNING, or a number): {raw_level}"
+        )
+    return level
 
 
 def _load_integration(dotted):
@@ -58,8 +106,9 @@ def initialize_from_environ(environ=None):
         logger.info("SENTRY_DSN not set, Sentry reporting disabled")
         return False
 
+    logs_level = _logs_level(environ)
     # Sentry 3 does not enable logging automatically.
-    integrations = [ZopeIntegration(), _logging_integration()]
+    integrations = [ZopeIntegration(), _logging_integration(logs_level)]
     raw = environ.get("SENTRY_INTEGRATIONS", "")
     for dotted in filter(None, (part.strip() for part in raw.split(","))):
         integrations.append(_load_integration(dotted)())
@@ -74,6 +123,8 @@ def initialize_from_environ(environ=None):
                 "Environment variable SENTRY_MAX_LENGTH is malformed "
                 f"(expected an integer): {raw_max_length}"
             ) from exc
+    if logs_level is not None:
+        extra_options.update(_logs_options())
 
     sentry_sdk.init(
         dsn=dsn,
