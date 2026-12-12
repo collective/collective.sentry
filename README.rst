@@ -27,7 +27,7 @@ collective.sentry
    :target: https://spdx.org/licenses/GPL-2.0-only.html
    :alt: License: GPL-2.0-only
 
-`Sentry <https://sentry.io>`_ error reporting for Zope 5 and Plone 6.
+`Sentry <https://sentry.io>`_ error reporting for Zope 5 and 6 and Plone 6.
 
 ``collective.sentry`` connects the Zope publisher to the official
 `sentry-sdk <https://docs.sentry.io/platforms/python/>`_. Every unhandled
@@ -67,9 +67,9 @@ Requirements
    * - Python
      - 3.11, 3.12, 3.13, 3.14 and 3.15
    * - Zope
-     - 5, run through WSGI
+     - 5 and 6, run through WSGI
    * - Plone
-     - 6.2 (optional: plain Zope is supported)
+     - 6.2 and 6.3 (optional: plain Zope is supported)
    * - sentry-sdk
      - 2.28 and later, including 3.x
 
@@ -369,8 +369,8 @@ The ``Makefile`` runs the same checks and tests as the CI workflows, with
    * - ``make test``
      - Runs the tests in ``.venv``.
    * - ``make test-all``
-     - Runs the tests on all supported Python versions, on plain Zope and
-       with sentry-sdk 2.x.
+     - Runs the tests on all supported Plone and Python versions, on plain
+       Zope 5 and 6 and with sentry-sdk 2.x.
    * - ``make qa``
      - Runs the code quality checks: lint, dependencies, circular imports
        and release readiness.
