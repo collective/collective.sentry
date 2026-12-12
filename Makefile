@@ -136,8 +136,20 @@ test-all: ## Run the tests CI runs: all supported Plone and Python versions, pla
 test-coverage: ## Run the tests with coverage (tox -e coverage)
 	@$(TOX) -e coverage
 
+.PHONY: sentry-stack-up
+sentry-stack-up: ## Start self-hosted Sentry and Plone 6.2 sites that report to it (needs 14 GB of memory)
+	@sentry-stack/stack.sh up
+
+.PHONY: sentry-stack-test
+sentry-stack-test: ## Check the errors, logs, traces and profiles in the running Sentry stack
+	@sentry-stack/stack.sh test
+
+.PHONY: sentry-stack-down
+sentry-stack-down: ## Remove the Sentry stack and its data
+	@sentry-stack/stack.sh down
+
 .PHONY: ci
-ci: qa test-all ## Run everything CI runs on a push or pull request
+ci: qa test-all ## Run the checks and tests CI runs, except the Sentry stack
 
 .PHONY: release
 release: ## Create a release

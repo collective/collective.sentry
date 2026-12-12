@@ -150,6 +150,7 @@ ignore = [
     "Makefile",
     "PLAN-*.md",
     "SPEC-*.md",
+    "sentry-stack/**",
 
 ]
 

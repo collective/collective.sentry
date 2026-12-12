@@ -18,6 +18,7 @@ check_manifest_ignores = """
     "Makefile",
     "PLAN-*.md",
     "SPEC-*.md",
+    "sentry-stack/**",
 """
 
 [tox]

@@ -1,0 +1,2 @@
+Add a Docker Compose stack with self-hosted Sentry and Plone 6.2, and test in CI that errors, logs, traces and profiles arrive in Sentry, with sentry-sdk 2.x and 3.x.
+[jladage]

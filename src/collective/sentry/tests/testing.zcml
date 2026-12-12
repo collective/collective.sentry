@@ -22,6 +22,12 @@
       permission="zope2.View"
       />
   <browser:page
+      name="sentry-test-slow"
+      for="*"
+      class=".views.SlowView"
+      permission="zope2.View"
+      />
+  <browser:page
       name="sentry-test-traverse"
       for="*"
       class=".views.TraverseView"

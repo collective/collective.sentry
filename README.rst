@@ -464,7 +464,15 @@ The ``Makefile`` runs the same checks and tests as the CI workflows, with
    * - ``make format``
      - Formats the code according to the Plone conventions.
    * - ``make ci``
-     - Runs everything CI runs: ``make qa`` and ``make test-all``.
+     - Runs ``make qa`` and ``make test-all``.
+   * - ``make sentry-stack-up``
+     - Starts self-hosted Sentry and two Plone 6.2 sites that report to it,
+       with sentry-sdk 2.x and 3.x. Docker needs 14 GB of memory and 4 CPUs.
+   * - ``make sentry-stack-test``
+     - Checks in that Sentry that the errors, logs, traces and profiles of
+       the Plone sites arrived. CI does this too.
+   * - ``make sentry-stack-down``
+     - Removes the Sentry stack and its data.
 
 Add a news fragment in ``news/`` for each change, named after the issue
 (``123.bugfix``, ``123.feature``) or starting with ``+`` when there is none.
