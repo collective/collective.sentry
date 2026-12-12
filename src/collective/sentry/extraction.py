@@ -3,22 +3,33 @@
 from AccessControl.SecurityManagement import getSecurityManager
 from AccessControl.users import nobody
 from urllib.parse import unquote
+from urllib.parse import unquote_plus
 from urllib.parse import urlsplit
 from zope.globalrequest import getRequest
-from ZPublisher.HTTPRequest import _filterPasswordFields
+from ZPublisher.HTTPRequest import record
 
-# Header names as produced by the key[5:].replace("_", "-").title()
-# transform below; custom extras bypass the SDK's data_collection filters.
-SENSITIVE_HEADERS = frozenset(
-    {
-        "Authorization",
-        "Cookie",
-        "Set-Cookie",
-        "X-Api-Key",
-        "X-Forwarded-For",
-        "X-Real-Ip",
-    }
+import re
+
+FILTERED = "[Filtered]"
+
+# Custom extras bypass the SDK's data_collection filters, so credentials are
+# filtered here by the name of the field, query parameter or header.
+SENSITIVE_NAME = re.compile(
+    r"passw|pwd|secret|token|credential|api[-_]?key|_authenticator", re.IGNORECASE
 )
+SENSITIVE_HEADER = re.compile(
+    SENSITIVE_NAME.pattern + r"|auth|cookie|session|^x-forwarded-for$|^x-real-ip$",
+    re.IGNORECASE,
+)
+QUERY_SEPARATOR = re.compile(r"([?&;#\s])")
+
+# When a form cannot be parsed, the local variables of the parser contain the
+# raw request body.
+FORM_PARSERS = ("ZPublisher.HTTPRequest", "multipart")
+
+# Sentry drops events over 1 MB: a large form must not hide the error.
+MAX_VALUE_LENGTH = 8192
+MAX_SECTION_LENGTH = 100_000
 
 
 def _safe(section_fn, request):
@@ -29,27 +40,66 @@ def _safe(section_fn, request):
         return {"error": f"extraction failed: {exc.__class__.__name__}"}
 
 
+def _truncate(text, length=MAX_VALUE_LENGTH):
+    return text if len(text) <= length else text[:length] + "..."
+
+
+def _filter_value(name, value):
+    """The value without credentials, also inside Zope's :record(s) fields."""
+    if SENSITIVE_NAME.search(str(name)):
+        return FILTERED
+    if isinstance(value, record):
+        value = value.__dict__
+    if isinstance(value, dict):
+        return {k: _filter_value(k, v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_filter_value("", v) for v in value]
+    return value
+
+
+def _filter_query(text):
+    """Text with a query string, such as a Referer, without credentials."""
+    parts = QUERY_SEPARATOR.split(text)
+    for index, part in enumerate(parts):
+        name, equals, value = part.partition("=")
+        if equals and SENSITIVE_NAME.search(unquote_plus(name)):
+            parts[index] = f"{name}={FILTERED}"
+    return "".join(parts)
+
+
+def _get_items(items):
+    """The repr of each value, filtered and limited in size."""
+    result = {}
+    length = 0
+    for name, value in items:
+        name = _truncate(str(name))
+        value = _filter_value(name, value)
+        result[name] = value if value == FILTERED else _truncate(repr(value))
+        length += len(name) + len(result[name])
+        if length > MAX_SECTION_LENGTH:
+            result["..."] = "Too much data, the rest is left out"
+            break
+    return result
+
+
 def _get_form(request):
-    return {k: repr(v) for k, v in _filterPasswordFields(request.form.items())}
+    return _get_items(request.form.items())
 
 
 def _get_cookies(request):
     # Only the names: values such as __ac (plone.session) and auth_token
     # (plone.restapi) are bearer credentials.
-    return {k: "[Filtered]" for k in request.cookies}
+    return {k: FILTERED for k in request.cookies}
 
 
 def _get_lazyitems(request):
-    return {k: repr(v) for k, v in _filterPasswordFields(request._lazies.items())}
+    return _get_items(request._lazies.items())
 
 
 def _get_other(request):
-    other = {}
-    for k, v in _filterPasswordFields(request.other.items()):
-        if k in ("PARENTS", "RESPONSE"):
-            continue
-        other[k] = repr(v)
-    return other
+    return _get_items(
+        (k, v) for k, v in request.other.items() if k not in ("PARENTS", "RESPONSE")
+    )
 
 
 def _get_request_info(request):
@@ -62,10 +112,10 @@ def _get_request_info(request):
             name = key.replace("_", "-").title()
         else:
             continue
-        if name in SENSITIVE_HEADERS:
-            headers[name] = "[Filtered]"
+        if SENSITIVE_HEADER.search(name):
+            headers[name] = FILTERED
         else:
-            headers[name] = str(value)
+            headers[name] = _truncate(_filter_query(str(value)))
     info = {
         "headers": headers,
         "url": request.getURL(),
@@ -74,7 +124,7 @@ def _get_request_info(request):
     }
     query_string = environ.get("QUERY_STRING")
     if query_string:
-        info["query_string"] = query_string
+        info["query_string"] = _truncate(_filter_query(query_string))
     return info
 
 
@@ -104,7 +154,16 @@ def _get_transaction_name(request):
         return unquote(urlsplit(url).path) or "/"
 
 
+def _drop_form_parser_variables(event):
+    for key in ("exception", "threads"):
+        for value in (event.get(key) or {}).get("values") or ():
+            for frame in (value.get("stacktrace") or {}).get("frames") or ():
+                if frame.get("module") in FORM_PARSERS:
+                    frame.pop("vars", None)
+
+
 def request_event_processor(event, hint):
+    _drop_form_parser_variables(event)
     request = getRequest()
     if request is None:
         return event

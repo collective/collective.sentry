@@ -282,6 +282,16 @@ requests as Sentry transactions::
      - Transactions carry no form data, cookies or request extras; those
        are added to error events only.
 
+The caller also decides whether a request is sampled: with ``-1`` at the end
+of its ``sentry-trace`` header the request is always timed, whatever the
+sample rate, and profiled when profiling is on. Anyone can send that header
+and use up your Sentry quota, so let the proxy in front of a public site
+remove ``sentry-trace`` and ``baggage`` from the requests of visitors. With
+Varnish::
+
+    unset req.http.sentry-trace;
+    unset req.http.baggage;
+
 sentry-sdk 2.x sends the transactions as transaction events, 3.x as spans.
 When you initialize the SDK yourself, set ``traces_sample_rate`` or a
 ``traces_sampler``; the sampling context contains the WSGI environ as
@@ -401,12 +411,25 @@ Each event of a request carries:
 Filtered data
 ~~~~~~~~~~~~~
 
-- Form fields that look like passwords are replaced by Zope's own filter.
+- Form fields and query parameters whose name contains ``passw``, ``pwd``,
+  ``secret``, ``token``, ``credential``, ``api_key`` or ``_authenticator``
+  are replaced by ``[Filtered]``, also inside Zope's ``:record`` fields and
+  in the ``Referer`` header.
 - Cookie values are never sent: values such as the ``__ac`` cookie of
   plone.session and the ``auth_token`` of plone.restapi log a user in.
-- The headers ``Authorization``, ``Cookie``, ``Set-Cookie``,
-  ``X-Api-Key``, ``X-Forwarded-For`` and ``X-Real-Ip`` are replaced by
+- Headers whose name contains one of those words, ``auth``, ``cookie`` or
+  ``session``, and ``X-Forwarded-For`` and ``X-Real-Ip``, are replaced by
   ``[Filtered]``, whatever the SDK's own data collection settings are.
+- Values longer than 8192 characters are cut off and very large forms are
+  shortened: Sentry refuses events over 1 MB.
+- When a form cannot be parsed, the local variables of the form parser are
+  left out of the stack trace: they contain the raw form.
+- The access log (logger ``wsgi``) is not sent as Sentry logs: it contains
+  IP addresses and unfiltered query strings.
+
+Secrets in the path of a URL, such as the link to reset a password, and in
+the text of exceptions and log messages are not recognized. Use
+``before_send`` or the data scrubbing of Sentry for those.
 
 Ignored exceptions
 ~~~~~~~~~~~~~~~~~~

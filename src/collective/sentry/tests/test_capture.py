@@ -54,6 +54,19 @@ class TestShouldIgnore(unittest.TestCase):
         self.assertFalse(should_ignore(RuntimeError, _request(False)))
         self.assertFalse(should_ignore(RuntimeError, object()))
 
+    def test_broken_error_log_does_not_hide_the_error(self):
+        from collective.sentry.capture import should_ignore
+
+        class DatabaseGone:
+            @property
+            def error_log(self):
+                raise OSError("no connection to the database")
+
+        with mock.patch(
+            "collective.sentry.capture.getSite", return_value=DatabaseGone()
+        ):
+            self.assertFalse(should_ignore(RuntimeError, _request()))
+
     def test_none_exc_type(self):
         from collective.sentry.capture import should_ignore
 

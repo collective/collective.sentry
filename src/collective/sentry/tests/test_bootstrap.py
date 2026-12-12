@@ -266,6 +266,8 @@ class TestBootstrap(unittest.TestCase):
         logger.setLevel(logging.DEBUG)
         logger.info("info message")
         logger.warning("warning message")
+        # The access log is never sent.
+        logging.getLogger("wsgi").warning("127.0.0.1 GET /?token=secret")
         sentry_sdk.get_client().flush()
         bodies = []
         for envelope in transport.envelopes:

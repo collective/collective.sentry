@@ -1,0 +1,5 @@
+Filter more credentials from the data sent to Sentry: form fields, query parameters and headers with names such as ``token`` and ``secret``, passwords in ``:record`` fields, and the raw form in the stack trace when Zope cannot parse it.
+Limit the size of the form data, so a large form no longer makes the event too big for Sentry.
+Keep the original error and its request data when ``error_log`` cannot be read.
+Do not send the access log as Sentry logs.
+[jladage]
