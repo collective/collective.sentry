@@ -90,7 +90,7 @@ class Request:
             "transaction",
             "span.op",
             "span.duration",
-            "span.status_code",
+            "http.response_status_code",
             "environment",
             "is_transaction",
             "profiler.id",
@@ -120,7 +120,7 @@ def test_trace(visit):
     assert span["environment"] == visit.site
     assert span["parent_span"] == PARENT_SPAN
     assert span["span.duration"] > 0
-    assert int(span["span.status_code"]) == 200
+    assert span["http.response_status_code"] == 200
 
 
 def test_trace_not_found(visit):
@@ -128,14 +128,14 @@ def test_trace_not_found(visit):
     assert request.response.status_code == 404
     span = request.root_span()
     assert span["transaction"] == "/Plone/no-such-page"
-    assert int(span["span.status_code"]) == 404
+    assert span["http.response_status_code"] == 404
 
 
 def test_error_in_trace(visit):
     """The error and the span of a failed request share the trace."""
     request = visit("/@@sentry-test-boom")
     assert request.response.status_code == 500
-    assert int(request.root_span()["span.status_code"]) == 500
+    assert request.root_span()["http.response_status_code"] == 500
     (error,) = request.events("errors", ["id", "title", "transaction", "environment"])
     assert error["title"] == "RuntimeError: sentry-test boom"
     assert error["transaction"] == "/Plone/@@sentry-test-boom"

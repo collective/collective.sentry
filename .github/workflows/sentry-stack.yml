@@ -32,10 +32,6 @@ jobs:
       uses: plone/meta/.github/actions/setup_uv@2.x
       with:
         python-version: "3.13"
-    - name: Free disk space for the Sentry images
-      run: |
-        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup
-        df -h /
     - name: Start Sentry and Plone
       run: sentry-stack/stack.sh up
     - name: Test
