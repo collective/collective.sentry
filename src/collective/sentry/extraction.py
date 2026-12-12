@@ -2,26 +2,15 @@
 
 from AccessControl.SecurityManagement import getSecurityManager
 from AccessControl.users import nobody
+from collective.sentry.scrubbing import filter_path
+from collective.sentry.scrubbing import filter_query
+from collective.sentry.scrubbing import filter_value
+from collective.sentry.scrubbing import FILTERED
+from collective.sentry.scrubbing import scrub_event
+from collective.sentry.scrubbing import SENSITIVE_HEADER
 from urllib.parse import unquote
-from urllib.parse import unquote_plus
 from urllib.parse import urlsplit
 from zope.globalrequest import getRequest
-from ZPublisher.HTTPRequest import record
-
-import re
-
-FILTERED = "[Filtered]"
-
-# Custom extras bypass the SDK's data_collection filters, so credentials are
-# filtered here by the name of the field, query parameter or header.
-SENSITIVE_NAME = re.compile(
-    r"passw|pwd|secret|token|credential|api[-_]?key|_authenticator", re.IGNORECASE
-)
-SENSITIVE_HEADER = re.compile(
-    SENSITIVE_NAME.pattern + r"|auth|cookie|session|^x-forwarded-for$|^x-real-ip$",
-    re.IGNORECASE,
-)
-QUERY_SEPARATOR = re.compile(r"([?&;#\s])")
 
 # When a form cannot be parsed, the local variables of the parser contain the
 # raw request body.
@@ -44,36 +33,13 @@ def _truncate(text, length=MAX_VALUE_LENGTH):
     return text if len(text) <= length else text[:length] + "..."
 
 
-def _filter_value(name, value):
-    """The value without credentials, also inside Zope's :record(s) fields."""
-    if SENSITIVE_NAME.search(str(name)):
-        return FILTERED
-    if isinstance(value, record):
-        value = value.__dict__
-    if isinstance(value, dict):
-        return {k: _filter_value(k, v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_filter_value("", v) for v in value]
-    return value
-
-
-def _filter_query(text):
-    """Text with a query string, such as a Referer, without credentials."""
-    parts = QUERY_SEPARATOR.split(text)
-    for index, part in enumerate(parts):
-        name, equals, value = part.partition("=")
-        if equals and SENSITIVE_NAME.search(unquote_plus(name)):
-            parts[index] = f"{name}={FILTERED}"
-    return "".join(parts)
-
-
 def _get_items(items):
     """The repr of each value, filtered and limited in size."""
     result = {}
     length = 0
     for name, value in items:
         name = _truncate(str(name))
-        value = _filter_value(name, value)
+        value = filter_value(name, value)
         result[name] = value if value == FILTERED else _truncate(repr(value))
         length += len(name) + len(result[name])
         if length > MAX_SECTION_LENGTH:
@@ -115,7 +81,7 @@ def _get_request_info(request):
         if SENSITIVE_HEADER.search(name):
             headers[name] = FILTERED
         else:
-            headers[name] = _truncate(_filter_query(str(value)))
+            headers[name] = _truncate(filter_query(str(value)))
     info = {
         "headers": headers,
         "url": request.getURL(),
@@ -124,7 +90,7 @@ def _get_request_info(request):
     }
     query_string = environ.get("QUERY_STRING")
     if query_string:
-        info["query_string"] = _truncate(_filter_query(query_string))
+        info["query_string"] = _truncate(filter_query(query_string))
     return info
 
 
@@ -151,7 +117,7 @@ def _get_transaction_name(request):
     # name: getURL() is still only the server URL then.
     url = request.get("ACTUAL_URL")
     if url:
-        return unquote(urlsplit(url).path) or "/"
+        return filter_path(unquote(urlsplit(url).path)) or "/"
 
 
 def _drop_form_parser_variables(event):
@@ -164,12 +130,17 @@ def _drop_form_parser_variables(event):
 
 def request_event_processor(event, hint):
     _drop_form_parser_variables(event)
+    return scrub_event(_add_request_data(event))
+
+
+def _add_request_data(event):
     request = getRequest()
     if request is None:
         return event
     # Replace the transaction name ZopeIntegration took from PATH_INFO when
     # the request started; keep a name the application set itself.
-    if event.get("transaction") == request.environ.get("PATH_INFO", "/"):
+    path = filter_path(request.environ.get("PATH_INFO", "/"))
+    if event.get("transaction") == path:
         name = _safe(_get_transaction_name, request)
         if isinstance(name, str):
             event["transaction"] = name

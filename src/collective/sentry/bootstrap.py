@@ -2,6 +2,8 @@
 
 from App.config import getConfiguration
 from collective.sentry.integration import ZopeIntegration
+from collective.sentry.scrubbing import scrub_event
+from collective.sentry.scrubbing import scrub_log
 from sentry_sdk.consts import ClientConstructor
 from sentry_sdk.integrations.logging import LoggingIntegration
 
@@ -38,12 +40,13 @@ def _logs_options():
     """The sentry_sdk.init() options that turn Sentry logs on."""
     if not _is_sdk_2():
         # The LoggingIntegration level is all sentry_sdk 3.x needs.
-        return {}
-    # sentry_sdk 2.48 made enable_logs a top-level option.
+        return {"before_send_log": scrub_log}
+    # sentry_sdk 2.48 made these top-level options.
+    options = {"enable_logs": True, "before_send_log": scrub_log}
     init_parameters = inspect.signature(ClientConstructor.__init__).parameters
     if "enable_logs" in init_parameters:
-        return {"enable_logs": True}
-    return {"_experiments": {"enable_logs": True}}
+        return options
+    return {"_experiments": options}
 
 
 _TRUE = ("1", "true", "yes", "on")
@@ -170,6 +173,7 @@ def initialize_from_environ(environ=None):
         integrations=integrations,
         attach_stacktrace=True,
         max_breadcrumbs=50,
+        before_send=scrub_event,
         **extra_options,
     )
 

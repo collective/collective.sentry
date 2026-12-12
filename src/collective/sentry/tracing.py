@@ -4,6 +4,7 @@ Zope-only — no Plone imports.
 """
 
 from collective.sentry.extraction import _get_transaction_name
+from collective.sentry.scrubbing import filter_path
 from sentry_sdk.consts import OP
 from sentry_sdk.tracing_utils import has_tracing_enabled
 from sentry_sdk.utils import capture_internal_exceptions
@@ -28,7 +29,7 @@ def _trace_headers(environ):
 
 
 def _start(environ):
-    name = environ.get("PATH_INFO", "/")
+    name = filter_path(environ.get("PATH_INFO", "/"))
     headers = _trace_headers(environ)
     sampling_context = {"wsgi_environ": environ}
     if _SDK_2:

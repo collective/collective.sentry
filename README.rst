@@ -292,6 +292,9 @@ Varnish::
     unset req.http.sentry-trace;
     unset req.http.baggage;
 
+If you use `plone-varnish <https://github.com/zestsoftware/plone-varnish>`_,
+it is taken care of already.
+
 sentry-sdk 2.x sends the transactions as transaction events, 3.x as spans.
 When you initialize the SDK yourself, set ``traces_sample_rate`` or a
 ``traces_sampler``; the sampling context contains the WSGI environ as
@@ -332,11 +335,12 @@ With sentry-sdk 3.x::
     import logging
     import sentry_sdk
     from collective.sentry import ZopeIntegration
+    from collective.sentry.scrubbing import scrub_event, scrub_log
     from sentry_sdk.integrations.logging import LoggingIntegration
 
-    def drop_scanner_noise(event, hint):
+    def before_send(event, hint):
         # your filtering logic
-        return event
+        return scrub_event(event, hint)
 
     sentry_sdk.init(
         dsn="https://<key>@<host>/<project-id>",
@@ -348,7 +352,8 @@ With sentry-sdk 3.x::
                 event_level=logging.ERROR,
             ),
         ],
-        before_send=drop_scanner_noise,
+        before_send=before_send,
+        before_send_log=scrub_log,
         ignore_errors=[KeyboardInterrupt],
     )
 
@@ -358,8 +363,11 @@ it, logged errors are not reported. With sentry-sdk 2.x, use
 instead.
 
 ``ZopeIntegration`` adds the request data, the transaction name, the
-handling of ignored exceptions and the timing of requests;
-``before_send`` is free for your own use.
+handling of ignored exceptions and the timing of requests.
+``before_send`` is free for your own use, but end it with ``scrub_event``:
+the SDK adds the stack of logged errors, with its local variables, after
+``ZopeIntegration`` has filtered the event. ``scrub_log`` does the same for
+Sentry logs (see `Filtered data`_).
 
 
 What gets reported
@@ -411,14 +419,23 @@ Each event of a request carries:
 Filtered data
 ~~~~~~~~~~~~~
 
-- Form fields and query parameters whose name contains ``passw``, ``pwd``,
-  ``secret``, ``token``, ``credential``, ``api_key`` or ``_authenticator``
+- Form fields, query parameters and variables with the name of a credential
   are replaced by ``[Filtered]``, also inside Zope's ``:record`` fields and
-  in the ``Referer`` header.
+  in the ``Referer`` header: names that contain ``passw``, end in ``pwd``,
+  ``secret``, ``token``, ``jwt``, ``credentials`` or ``api_key`` (also
+  ``access``, ``auth``, ``private`` and ``secret`` key), and
+  ``_authenticator``. Others, such as ``token_count``, are kept.
+- The credentials the visitor sent with the request (those form fields, the
+  password in a JSON login, login cookies and the ``Authorization`` header)
+  are also replaced wherever else their value appears: in messages of
+  exceptions and logs, breadcrumbs and local variables.
+- In the same places ``password=...``, ``'password': '...'``, ``Bearer ...``
+  and the code in the link to reset a password (``/passwordreset/...``) are
+  replaced, whoever they belong to.
 - Cookie values are never sent: values such as the ``__ac`` cookie of
   plone.session and the ``auth_token`` of plone.restapi log a user in.
-- Headers whose name contains one of those words, ``auth``, ``cookie`` or
-  ``session``, and ``X-Forwarded-For`` and ``X-Real-Ip``, are replaced by
+- Headers with such a name or one that ends in ``authorization``, ``cookie``
+  or ``session``, and ``X-Forwarded-For`` and ``X-Real-Ip``, are replaced by
   ``[Filtered]``, whatever the SDK's own data collection settings are.
 - Values longer than 8192 characters are cut off and very large forms are
   shortened: Sentry refuses events over 1 MB.
@@ -427,9 +444,11 @@ Filtered data
 - The access log (logger ``wsgi``) is not sent as Sentry logs: it contains
   IP addresses and unfiltered query strings.
 
-Secrets in the path of a URL, such as the link to reset a password, and in
-the text of exceptions and log messages are not recognized. Use
-``before_send`` or the data scrubbing of Sentry for those.
+Not recognized: credentials in free text that did not come with the request
+(``cannot log in with hunter2``), and those of the visitor when they are
+shorter than 8 characters, because replacing such a short value everywhere
+would damage other text. Use your own ``before_send`` or the data scrubbing of
+Sentry for those.
 
 Ignored exceptions
 ~~~~~~~~~~~~~~~~~~
