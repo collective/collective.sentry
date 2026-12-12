@@ -21,22 +21,24 @@ check_manifest_ignores = """
 """
 
 [tox]
-test_matrix = {"6.2" = ["*"]}
+test_matrix = {"6.3" = ["*"], "6.2" = ["*"]}
 test_environment_variables = """
     SENTRY_DISABLE=1
 """
 envlist_lines = """
-    zope
+    zope{5,6}
     sentry2.x
 """
 extra_lines = """
-[testenv:zope]
-description = unit tests against plain Zope, without Plone installed
+[testenv:zope{5,6}]
+description = unit tests against plain Zope 5 and 6, without Plone installed
 use_develop = true
 skip_install = false
 extras =
 set_env = SENTRY_DISABLE=1
 deps =
+    zope5: Zope>=5,<6
+    zope6: Zope>=6,<7
     zope.testrunner
     Products.SiteErrorLog
 commands =

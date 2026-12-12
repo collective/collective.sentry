@@ -15,7 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         config:
-        - ["3.13", "zope integration", "zope"]
+        - ["3.13", "zope 5 integration", "zope5"]
+        - ["3.13", "zope 6 integration", "zope6"]
         - ["3.13", "sentry_sdk 2.x integration", "sentry2.x"]
     runs-on: ubuntu-latest
     name: ${{ matrix.config[1] }}

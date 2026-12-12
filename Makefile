@@ -121,16 +121,16 @@ test: $(VENV_FOLDER) ## Run the tests in the local environment
 	@$(BIN_FOLDER)/zope-testrunner --all --test-path=$(PROJECT_FOLDER)/src -s collective.sentry
 
 .PHONY: test-zope
-test-zope: ## Run the unit tests against plain Zope, without Plone (tox -e zope)
-	@$(TOX) -e zope
+test-zope: ## Run the unit tests against plain Zope 5 and 6, without Plone (tox -e zope5,zope6)
+	@$(TOX) -e zope5,zope6
 
 .PHONY: test-sentry2
 test-sentry2: ## Run the tests with sentry-sdk 2.x (tox -e sentry2.x)
 	@$(TOX) -e sentry2.x
 
 .PHONY: test-all
-test-all: ## Run the tests CI runs: all supported Python versions, plain Zope and sentry-sdk 2.x (tox)
-	@$(TOX) -e $$($(TOX) list --no-desc | grep -E '^py[0-9]+-plone' | paste -sd, -),zope,sentry2.x
+test-all: ## Run the tests CI runs: all supported Plone and Python versions, plain Zope 5 and 6 and sentry-sdk 2.x (tox)
+	@$(TOX) -e $$($(TOX) list --no-desc | grep -E '^py[0-9]+-plone' | paste -sd, -),zope5,zope6,sentry2.x
 
 .PHONY: test-coverage
 test-coverage: ## Run the tests with coverage (tox -e coverage)
