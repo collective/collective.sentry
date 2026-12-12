@@ -1,3 +1,5 @@
+from collective.sentry.scrubbing import scrub_log
+from collective.sentry.tests.utils import captured_events
 from collective.sentry.tests.utils import CapturingTransport
 from collective.sentry.tests.utils import reset_sentry
 from unittest import mock
@@ -99,7 +101,7 @@ class TestLogsOptions(unittest.TestCase):
 
         self.assertEqual(
             self._call_with(self.LoggingIntegration2, ClientConstructor),
-            {"enable_logs": True},
+            {"enable_logs": True, "before_send_log": scrub_log},
         )
 
     def test_sdk_2_before_2_48_experiments(self):
@@ -109,10 +111,10 @@ class TestLogsOptions(unittest.TestCase):
 
         self.assertEqual(
             self._call_with(self.LoggingIntegration2, ClientConstructor),
-            {"_experiments": {"enable_logs": True}},
+            {"_experiments": {"enable_logs": True, "before_send_log": scrub_log}},
         )
 
-    def test_sdk_3_needs_no_option(self):
+    def test_sdk_3_only_needs_the_filter(self):
         class LoggingIntegration3:
             def __init__(self, level=None, event_level=None, breadcrumb_level=None):
                 pass
@@ -121,7 +123,10 @@ class TestLogsOptions(unittest.TestCase):
             def __init__(self, dsn=None, _experiments=None):
                 pass
 
-        self.assertEqual(self._call_with(LoggingIntegration3, ClientConstructor), {})
+        self.assertEqual(
+            self._call_with(LoggingIntegration3, ClientConstructor),
+            {"before_send_log": scrub_log},
+        )
 
 
 class TestLogsLevel(unittest.TestCase):
@@ -252,8 +257,7 @@ class TestBootstrap(unittest.TestCase):
             self._call(SENTRY_DSN=DSN, SENTRY_INTEGRATIONS="BadName")
         self.assertIn("SENTRY_INTEGRATIONS", str(ctx.exception))
 
-    def _sent_logs(self, **env):
-        """Bootstrap with env, log one record per level; the log bodies sent."""
+    def _bootstrap_with_transport(self, **env):
         transport = CapturingTransport()
         init = sentry_sdk.init
 
@@ -262,10 +266,34 @@ class TestBootstrap(unittest.TestCase):
 
         with mock.patch.object(sentry_sdk, "init", init_with_transport):
             self.assertTrue(self._call(SENTRY_DSN=DSN, **env))
+        return transport
+
+    def test_stack_of_logged_error_is_filtered(self):
+        # The SDK adds this stack after the event processors have run.
+        transport = self._bootstrap_with_transport()
+        form = {"password": "geheim-123", "title": "ordinary"}  # noqa: F841
+        logging.getLogger("collective.sentry.tests.logs").error("failed")
+        (event,) = captured_events(transport)
+        (thread,) = event["threads"]["values"]
+        (frame,) = (
+            frame
+            for frame in thread["stacktrace"]["frames"]
+            if frame["function"] == self._testMethodName
+        )
+        self.assertEqual(
+            frame["vars"]["form"], {"password": "[Filtered]", "title": "'ordinary'"}
+        )
+
+    def _sent_logs(self, **env):
+        """Bootstrap with env, log one record per level; the log bodies sent."""
+        transport = self._bootstrap_with_transport(**env)
         logger = logging.getLogger("collective.sentry.tests.logs")
         logger.setLevel(logging.DEBUG)
         logger.info("info message")
         logger.warning("warning message")
+        logger.warning("token=secret")
+        # The access log is never sent.
+        logging.getLogger("wsgi").warning("127.0.0.1 GET /?token=secret")
         sentry_sdk.get_client().flush()
         bodies = []
         for envelope in transport.envelopes:
@@ -280,13 +308,13 @@ class TestBootstrap(unittest.TestCase):
     def test_logs_sent_when_enabled(self):
         self.assertEqual(
             self._sent_logs(SENTRY_ENABLE_LOGS="1"),
-            ["info message", "warning message"],
+            ["info message", "warning message", "token=[Filtered]"],
         )
 
     def test_logs_level(self):
         self.assertEqual(
             self._sent_logs(SENTRY_ENABLE_LOGS="1", SENTRY_LOGS_LEVEL="WARNING"),
-            ["warning message"],
+            ["warning message", "token=[Filtered]"],
         )
 
     def test_project_tag_set(self):

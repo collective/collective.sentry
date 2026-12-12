@@ -31,7 +31,12 @@ def should_ignore(exc_type, request):
     """True if the site's error_log lists this exception type as ignored."""
     if exc_type is None:
         return False
-    ignored = getattr(_find_error_log(request), "_ignored_exceptions", ())
+    try:
+        ignored = getattr(_find_error_log(request), "_ignored_exceptions", ())
+    except Exception:
+        # The database can be what failed. Report the error, and don't let
+        # this handler replace it.
+        return False
     return exc_type.__name__ in ignored
 
 

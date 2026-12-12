@@ -23,6 +23,8 @@ install() {
         fi
         git clone --quiet --depth 1 --branch "$SELF_HOSTED_VERSION" \
             https://github.com/getsentry/self-hosted.git self-hosted
+        # The admin password is known: only listen on this machine.
+        sed -i.bak 's/^SENTRY_BIND=.*/SENTRY_BIND=127.0.0.1:9000/' self-hosted/.env
     fi
     if [[ -f $DATABASES ]]; then
         docker run --rm -i "${DATABASE_MOUNTS[@]}" busybox tar -xz -C /db <"$DATABASES"

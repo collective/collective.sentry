@@ -14,11 +14,20 @@ import sentry_sdk
 
 # sentry_sdk 2.x compatibility
 try:
+    from sentry_sdk.integrations.logging import ignore_logger as ignore_logger_for_logs
     from sentry_sdk.integrations.logging import ignore_logger_for_events
 except ImportError:
     from sentry_sdk.integrations.logging import (
         ignore_logger as ignore_logger_for_events,
     )
+
+    try:
+        from sentry_sdk.integrations.logging import (
+            ignore_logger_for_sentry_logs as ignore_logger_for_logs,
+        )
+    except ImportError:
+        # Older 2.x versions have one list for events and logs.
+        ignore_logger_for_logs = ignore_logger_for_events
 
 
 class ZopeIntegration(Integration):
@@ -57,3 +66,6 @@ class ZopeIntegration(Integration):
         # The publisher logs failures to Zope.SiteErrorLog; without this the
         # logging integration would report every error twice.
         ignore_logger_for_events("Zope.SiteErrorLog")
+        # The access log: a line per request, with the visitor's IP address and
+        # the query string. The requests themselves are timed (see tracing).
+        ignore_logger_for_logs("wsgi")
