@@ -137,7 +137,7 @@ test-coverage: ## Run the tests with coverage (tox -e coverage)
 	@$(TOX) -e coverage
 
 .PHONY: sentry-stack-up
-sentry-stack-up: ## Start self-hosted Sentry and Plone 6.2 sites that report to it (needs 14 GB of memory)
+sentry-stack-up: ## Start self-hosted Sentry, and Plone 6.2 sites and a Volto that report to it (needs 14 GB of memory)
 	@sentry-stack/stack.sh up
 
 .PHONY: sentry-stack-test

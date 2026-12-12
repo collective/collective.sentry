@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-hosted Sentry with Plone 6.2 and collective.sentry.
+# Self-hosted Sentry with Plone 6.2, collective.sentry and Volto.
 # Sentry needs 14 GB of memory and 4 CPUs for Docker.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -42,6 +42,8 @@ save_databases() {
 
 up() {
     install
+    # Before Sentry starts: the build of Volto needs memory as well.
+    SENTRY_PUBLIC_KEY="" docker compose build plone-sdk2 plone-sdk3 volto
     (cd self-hosted && docker compose up --detach --wait)
     (cd self-hosted && docker compose exec -T web sentry createuser \
         --force-update --superuser --no-input \
@@ -49,10 +51,12 @@ up() {
     key=$(cd self-hosted && docker compose exec -T postgres psql -U postgres -tAc \
         "SELECT public_key FROM sentry_projectkey WHERE project_id = 1 LIMIT 1")
     printf 'COMPOSE_PROFILES=feature-complete\nSENTRY_PUBLIC_KEY=%s\n' "$key" > .env
-    docker compose up --detach --wait --build --no-deps plone-sdk2 plone-sdk3
+    docker compose up --detach --wait --no-deps plone-sdk2 plone-sdk3
+    docker compose up --detach --wait --no-deps volto
     echo "Sentry:             http://localhost:9000 (admin@example.com / admin)"
     echo "Plone, sentry-sdk 3: http://localhost:8093/Plone (admin / admin)"
     echo "Plone, sentry-sdk 2: http://localhost:8092/Plone (admin / admin)"
+    echo "Volto:              http://localhost:8094 (admin / admin)"
 }
 
 run_tests() {

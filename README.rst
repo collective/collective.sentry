@@ -460,6 +460,42 @@ control panel in Plone) are not reported. In Plone the site's own
 traversal.
 
 
+Volto
+-----
+
+This package covers the backend. For the frontend, add
+`@plone-collective/volto-sentry <https://github.com/collective/volto-sentry>`_
+to your Volto project. Both are configured with environment variables when they
+start:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 35 45
+
+   * - Setting
+     - Plone
+     - Volto
+   * - DSN
+     - ``SENTRY_DSN``
+     - ``RAZZLE_SENTRY_DSN``
+   * - Environment
+     - ``SENTRY_ENVIRONMENT=production``
+     - ``{"environment": "production"}`` in ``RAZZLE_SENTRY_BACKEND_CONFIG``
+       (server) and ``RAZZLE_SENTRY_FRONTEND_CONFIG`` (browser)
+   * - Release
+     - ``SENTRY_RELEASE``
+     - ``RAZZLE_SENTRY_RELEASE``
+   * - Tracing
+     - ``SENTRY_TRACES_SAMPLE_RATE``
+     - ``RAZZLE_SENTRY_TRACES_SAMPLE_RATE``, not released yet: see
+       `pull request 15 <https://github.com/collective/volto-sentry/pull/15>`_
+
+With tracing in both, a page that Volto renders is one trace, with the
+requests to Plone inside. Volto then decides whether those requests are
+sampled; ``SENTRY_TRACES_SAMPLE_RATE`` applies to the other requests to Plone,
+such as those of the browser.
+
+
 Migrating from 1.x
 ------------------
 
@@ -508,11 +544,12 @@ The ``Makefile`` runs the same checks and tests as the CI workflows, with
    * - ``make ci``
      - Runs ``make qa`` and ``make test-all``.
    * - ``make sentry-stack-up``
-     - Starts self-hosted Sentry and two Plone 6.2 sites that report to it,
-       with sentry-sdk 2.x and 3.x. Docker needs 14 GB of memory and 4 CPUs.
+     - Starts self-hosted Sentry, two Plone 6.2 sites that report to it,
+       with sentry-sdk 2.x and 3.x, and a Volto. Docker needs 14 GB of memory
+       and 4 CPUs.
    * - ``make sentry-stack-test``
      - Checks in that Sentry that the errors, logs, traces and profiles of
-       the Plone sites arrived. CI does this too.
+       the Plone sites and Volto arrived. CI does this too.
    * - ``make sentry-stack-down``
      - Removes the Sentry stack and its data.
 
