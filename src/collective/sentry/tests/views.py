@@ -6,6 +6,7 @@ from zope.interface import implementer
 from zope.publisher.interfaces import IPublishTraverse
 
 import logging
+import time
 
 
 class BoomView(BrowserView):
@@ -20,8 +21,23 @@ class NotFoundView(BrowserView):
 
 class LogView(BrowserView):
     def __call__(self):
-        logging.getLogger("collective.sentry.tests").error("sentry-test log")
+        logger = logging.getLogger("collective.sentry.tests")
+        logger.info("sentry-test info")
+        logger.error("sentry-test log")
         return "logged"
+
+
+class SlowView(BrowserView):
+    """Keeps the CPU busy long enough to show up in a profile."""
+
+    def __call__(self):
+        self.burn(seconds=0.5)
+        return "done"
+
+    def burn(self, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            sum(range(1000))
 
 
 class SentryTestIgnored(Exception):

@@ -293,3 +293,41 @@ class TestBootstrap(unittest.TestCase):
         self._call(SENTRY_DSN=DSN, SENTRY_PROJECT="portal")
         # global scope tags land on every event
         self.assertEqual(sentry_sdk.get_global_scope()._tags.get("project"), "portal")
+
+    def test_traces_sample_rate_only_when_set(self):
+        self._call(SENTRY_DSN=DSN)
+        self.assertIsNone(sentry_sdk.get_client().options["traces_sample_rate"])
+        reset_sentry()
+        self._call(SENTRY_DSN=DSN, SENTRY_TRACES_SAMPLE_RATE="0.25")
+        self.assertEqual(sentry_sdk.get_client().options["traces_sample_rate"], 0.25)
+
+    def test_malformed_traces_sample_rate_raises_clear_error(self):
+        for value in ("abc", "1.5", "-0.1", "nan"):
+            with self.assertRaises(RuntimeError) as ctx:
+                self._call(SENTRY_DSN=DSN, SENTRY_TRACES_SAMPLE_RATE=value)
+            self.assertIn("SENTRY_TRACES_SAMPLE_RATE", str(ctx.exception))
+
+    def test_profiling_only_when_set(self):
+        self._call(SENTRY_DSN=DSN, SENTRY_TRACES_SAMPLE_RATE="1")
+        self.assertIsNone(
+            sentry_sdk.get_client().options["profile_session_sample_rate"]
+        )
+        reset_sentry()
+        self._call(
+            SENTRY_DSN=DSN,
+            SENTRY_TRACES_SAMPLE_RATE="1",
+            SENTRY_PROFILE_SESSION_SAMPLE_RATE="0.5",
+        )
+        options = sentry_sdk.get_client().options
+        self.assertEqual(options["profile_session_sample_rate"], 0.5)
+        self.assertEqual(options["profile_lifecycle"], "trace")
+
+    def test_profiling_without_tracing_warns(self):
+        with self.assertLogs("collective.sentry.bootstrap", "WARNING") as logs:
+            self._call(SENTRY_DSN=DSN, SENTRY_PROFILE_SESSION_SAMPLE_RATE="1")
+        self.assertIn("SENTRY_TRACES_SAMPLE_RATE", logs.output[0])
+
+    def test_malformed_profile_session_sample_rate_raises_clear_error(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            self._call(SENTRY_DSN=DSN, SENTRY_PROFILE_SESSION_SAMPLE_RATE="2")
+        self.assertIn("SENTRY_PROFILE_SESSION_SAMPLE_RATE", str(ctx.exception))

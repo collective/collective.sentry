@@ -123,6 +123,11 @@ class TestProcessor(unittest.TestCase):
         for key in ("cookies", "lazy items", "other", "request"):
             self.assertIn(key, event["extra"])
 
+    def test_no_request_data_in_transaction_events(self):
+        event = self._run(FakeRequest(form={"q": "fish"}), type="transaction")
+        self.assertEqual(event["extra"], {})
+        self.assertNotIn("user", event)
+
     def test_transaction_name_drops_virtual_host_path(self):
         path = "/VirtualHostBase/https/example.org:443/plone/VirtualHostRoot/view"
         request = FakeRequest(

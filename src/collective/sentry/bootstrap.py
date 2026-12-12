@@ -72,6 +72,43 @@ def _logs_level(environ):
     return level
 
 
+def _sample_rate(environ, name):
+    """A share from 0 to 1 from the environment; None when not set."""
+    if name not in environ:
+        return None
+    raw = environ[name]
+    try:
+        rate = float(raw)
+    except ValueError:
+        rate = -1.0
+    if not 0.0 <= rate <= 1.0:
+        raise RuntimeError(
+            f"Environment variable {name} is malformed "
+            f"(expected a number from 0 to 1): {raw}"
+        )
+    return rate
+
+
+def _tracing_options(environ):
+    """The sentry_sdk.init() options for performance monitoring."""
+    options = {}
+    traces_rate = _sample_rate(environ, "SENTRY_TRACES_SAMPLE_RATE")
+    if traces_rate is not None:
+        options["traces_sample_rate"] = traces_rate
+    profiles_rate = _sample_rate(environ, "SENTRY_PROFILE_SESSION_SAMPLE_RATE")
+    if profiles_rate is not None:
+        if traces_rate is None:
+            logger.warning(
+                "SENTRY_PROFILE_SESSION_SAMPLE_RATE has no effect without "
+                "SENTRY_TRACES_SAMPLE_RATE: the profiler only runs during "
+                "timed requests"
+            )
+        options["profile_session_sample_rate"] = profiles_rate
+        # Profile only while a sampled transaction runs, not all the time.
+        options["profile_lifecycle"] = "trace"
+    return options
+
+
 def _load_integration(dotted):
     module_path, _, name = dotted.rpartition(".")
     try:
@@ -125,6 +162,7 @@ def initialize_from_environ(environ=None):
             ) from exc
     if logs_level is not None:
         extra_options.update(_logs_options())
+    extra_options.update(_tracing_options(environ))
 
     sentry_sdk.init(
         dsn=dsn,

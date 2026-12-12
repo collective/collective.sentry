@@ -1,0 +1,8 @@
+*
+!src
+!setup.py
+!pyproject.toml
+!MANIFEST.in
+!*.rst
+**/__pycache__
+**/*.egg-info
