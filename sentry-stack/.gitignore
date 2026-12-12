@@ -1,3 +1,4 @@
 /.env
+/databases.tar.gz
 /reports/
 /self-hosted/

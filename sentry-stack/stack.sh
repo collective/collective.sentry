@@ -6,8 +6,14 @@ cd "$(dirname "$0")"
 
 SELF_HOSTED_VERSION=26.11.0
 SENTRY_VOLUMES="sentry-clickhouse sentry-data sentry-kafka sentry-postgres sentry-redis sentry-seaweedfs"
+# CI caches these after the migrations, which take a few minutes.
+DATABASES=databases.tar.gz
+DATABASE_MOUNTS=(-v sentry-clickhouse:/db/clickhouse -v sentry-kafka:/db/kafka -v sentry-postgres:/db/postgres)
 
-up() {
+install() {
+    if [[ -f self-hosted/.installed ]]; then
+        return
+    fi
     if [[ ! -d self-hosted ]]; then
         # The volumes of self-hosted Sentry have fixed names: don't touch the
         # data of another installation on this machine.
@@ -18,10 +24,22 @@ up() {
         git clone --quiet --depth 1 --branch "$SELF_HOSTED_VERSION" \
             https://github.com/getsentry/self-hosted.git self-hosted
     fi
-    if [[ ! -f .env ]]; then
-        (cd self-hosted && ./install.sh --skip-user-creation --skip-commit-check \
-            --no-report-self-hosted-issues)
+    if [[ -f $DATABASES ]]; then
+        docker run --rm -i "${DATABASE_MOUNTS[@]}" busybox tar -xz -C /db <"$DATABASES"
+        export SKIP_SENTRY_MIGRATIONS=1 SKIP_SNUBA_MIGRATIONS=1
     fi
+    (cd self-hosted && ./install.sh --skip-user-creation --skip-commit-check \
+        --no-report-self-hosted-issues)
+    touch self-hosted/.installed
+}
+
+save_databases() {
+    (cd self-hosted && docker compose stop)
+    docker run --rm "${DATABASE_MOUNTS[@]}" busybox tar -cz -C /db . >"$DATABASES"
+}
+
+up() {
+    install
     (cd self-hosted && docker compose up --detach --wait)
     (cd self-hosted && docker compose exec -T web sentry createuser \
         --force-update --superuser --no-input \
@@ -52,8 +70,10 @@ down() {
 }
 
 case "${1:-}" in
+    install) install ;;
+    save-databases) save_databases ;;
     up) up ;;
     test) shift; run_tests "$@" ;;
     down) down ;;
-    *) echo "Usage: $0 up|test|down" >&2; exit 2 ;;
+    *) echo "Usage: $0 install|save-databases|up|test|down" >&2; exit 2 ;;
 esac

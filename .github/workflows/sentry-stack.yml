@@ -32,6 +32,25 @@ jobs:
       uses: plone/meta/.github/actions/setup_uv@2.x
       with:
         python-version: "3.13"
+    - name: Restore the migrated Sentry databases
+      id: databases
+      uses: actions/cache/restore@v6
+      with:
+        path: sentry-stack/databases.tar.gz
+        key: sentry-databases-${{ runner.arch }}-${{ hashFiles('sentry-stack/stack.sh') }}
+    - name: Install Sentry
+      run: sentry-stack/stack.sh install
+    - name: Save the migrated Sentry databases
+      if: steps.databases.outputs.cache-hit != 'true'
+      run: |
+        sentry-stack/stack.sh save-databases
+        ls -lh sentry-stack/databases.tar.gz
+    - name: Cache the migrated Sentry databases
+      if: steps.databases.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: sentry-stack/databases.tar.gz
+        key: ${{ steps.databases.outputs.cache-primary-key }}
     - name: Start Sentry and Plone
       run: sentry-stack/stack.sh up
     - name: Test
