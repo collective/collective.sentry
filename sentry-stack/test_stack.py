@@ -4,7 +4,9 @@ from pathlib import Path
 
 import json
 import pytest
+import random
 import requests
+import string
 import time
 import uuid
 
@@ -111,7 +113,8 @@ class VoltoRequest(Request):
         self.sentry = sentry
         self.site = "volto"
         self.trace = self.visitor_trace = uuid.uuid4().hex
-        self.path = f"{path}/{self.trace}"
+        # Letters only: Sentry replaces IDs and numbers in these names by "*".
+        self.path = f"{path}/{''.join(random.choices(string.ascii_lowercase, k=20))}"
         self.response = self.get(f"{VOLTO}{self.path}")
         (root,) = self.events(
             "spans",
