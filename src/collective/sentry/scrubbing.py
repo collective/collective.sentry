@@ -15,6 +15,7 @@ FILTERED = "[Filtered]"
 SENSITIVE_NAME = re.compile(
     r"passw"
     r"|(pwd|secret|token|jwt|credentials?)\d*$"
+    r"|(^|[_.-])pass\d*$"
     r"|(api|access|auth|private|secret)[-_]?key$"
     r"|^(_authenticator|__ac|randomstring)$",
     re.IGNORECASE,

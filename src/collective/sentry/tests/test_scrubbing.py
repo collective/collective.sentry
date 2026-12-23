@@ -15,6 +15,8 @@ class TestNames(unittest.TestCase):
             "new_password2",
             "password:string",
             "pwd",
+            "smtp_pass",
+            "form.widgets.smtp_pass",
             "client_secret",
             "reset_token",
             "accessToken",
@@ -38,6 +40,9 @@ class TestNames(unittest.TestCase):
             "key",
             "keywords",
             "monkey",
+            "bypass",
+            "compass",
+            "pass_count",
             "session_title",
         ):
             self.assertFalse(is_sensitive(name), name)

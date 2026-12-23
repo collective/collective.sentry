@@ -1,0 +1,3 @@
+Do not send the registry records that plone.registry 3 caches in the request to Sentry: they include the complete logo and favicon, and the SMTP password when the request sent mail.
+Filter names that end in ``_pass``, such as ``smtp_pass``, like other credentials.
+[jladage]
