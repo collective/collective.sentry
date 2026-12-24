@@ -16,6 +16,10 @@ from zope.globalrequest import getRequest
 # raw request body.
 FORM_PARSERS = ("ZPublisher.HTTPRequest", "multipart")
 
+# PARENTS and RESPONSE are Zope's own objects. plone.registry caches the records
+# it reads in the request: the logo and favicon, but also the SMTP password.
+SKIPPED_OTHER = ("PARENTS", "RESPONSE", "_plone_registry_cache")
+
 # Sentry drops events over 1 MB: a large form must not hide the error.
 MAX_VALUE_LENGTH = 8192
 MAX_SECTION_LENGTH = 100_000
@@ -64,7 +68,7 @@ def _get_lazyitems(request):
 
 def _get_other(request):
     return _get_items(
-        (k, v) for k, v in request.other.items() if k not in ("PARENTS", "RESPONSE")
+        (k, v) for k, v in request.other.items() if k not in SKIPPED_OTHER
     )
 
 

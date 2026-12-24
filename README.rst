@@ -414,15 +414,16 @@ Each event of a request carries:
    * - Extra ``cookies``
      - The names of the cookies only.
    * - Extra ``other`` and ``lazy items``
-     - The other values of the Zope request.
+     - The other values of the Zope request, without the cache of
+       plone.registry.
 
 Filtered data
 ~~~~~~~~~~~~~
 
 - Form fields, query parameters and variables with the name of a credential
   are replaced by ``[Filtered]``, also inside Zope's ``:record`` fields and
-  in the ``Referer`` header: names that contain ``passw``, end in ``pwd``,
-  ``secret``, ``token``, ``jwt``, ``credentials`` or ``api_key`` (also
+  in the ``Referer`` header: names that contain ``passw``, end in ``_pass``,
+  ``pwd``, ``secret``, ``token``, ``jwt``, ``credentials`` or ``api_key`` (also
   ``access``, ``auth``, ``private`` and ``secret`` key), and
   ``_authenticator``. Others, such as ``token_count``, are kept.
 - The credentials the visitor sent with the request (those form fields, the

@@ -108,6 +108,15 @@ class TestSections(unittest.TestCase):
         self.assertEqual(len(form["text"]), MAX_VALUE_LENGTH + len("..."))
         self.assertLess(max(map(len, form)), 9999)
 
+    def test_registry_cache_is_left_out(self):
+        from collective.sentry.extraction import _get_other
+
+        cache = {1: {"plone.site_logo": b"filenameb64:bG9nbw=="}}
+        other = _get_other(
+            FakeRequest(other={"_plone_registry_cache": cache, "LANGUAGE": "nl"})
+        )
+        self.assertEqual(other, {"LANGUAGE": "'nl'"})
+
     def test_many_fields_are_limited(self):
         from collective.sentry.extraction import _get_form
 
