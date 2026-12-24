@@ -16,6 +16,12 @@
       permission="zope2.View"
       />
   <browser:page
+      name="sentry-test-badrequest"
+      for="*"
+      class=".views.BadRequestView"
+      permission="zope2.View"
+      />
+  <browser:page
       name="sentry-test-log"
       for="*"
       class=".views.LogView"
