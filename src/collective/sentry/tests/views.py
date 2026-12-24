@@ -1,6 +1,7 @@
 """Views for the functional tests. Only imported by the Plone test layer."""
 
 from Products.Five.browser import BrowserView
+from zExceptions import BadRequest
 from zExceptions import NotFound
 from zope.interface import implementer
 from zope.publisher.interfaces import IPublishTraverse
@@ -17,6 +18,11 @@ class BoomView(BrowserView):
 class NotFoundView(BrowserView):
     def __call__(self):
         raise NotFound("sentry-test gone")
+
+
+class BadRequestView(BrowserView):
+    def __call__(self):
+        raise BadRequest("sentry-test bad request")
 
 
 class LogView(BrowserView):

@@ -236,6 +236,11 @@ class TestBootstrap(unittest.TestCase):
             self._call(SENTRY_DSN=DSN, SENTRY_MAX_LENGTH="abc")
         self.assertIn("SENTRY_MAX_LENGTH", str(ctx.exception))
 
+    def test_malformed_report_bad_request_raises_clear_error(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            self._call(SENTRY_DSN=DSN, SENTRY_REPORT_BAD_REQUEST="all")
+        self.assertIn("SENTRY_REPORT_BAD_REQUEST", str(ctx.exception))
+
     def test_extra_integrations_loaded(self):
         self.assertTrue(
             self._call(

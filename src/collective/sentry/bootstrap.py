@@ -1,6 +1,9 @@
 """Zero-config initialization from environment variables. Zope-only."""
 
 from App.config import getConfiguration
+from collective.sentry.capture import FALSE
+from collective.sentry.capture import report_all_bad_requests
+from collective.sentry.capture import TRUE
 from collective.sentry.integration import ZopeIntegration
 from collective.sentry.scrubbing import scrub_event
 from collective.sentry.scrubbing import scrub_log
@@ -49,19 +52,15 @@ def _logs_options():
     return {"_experiments": options}
 
 
-_TRUE = ("1", "true", "yes", "on")
-_FALSE = ("", "0", "false", "no", "off")
-
-
 def _logs_level(environ):
     """The level from which log records go to Sentry as logs; None for off."""
     raw_enable = environ.get("SENTRY_ENABLE_LOGS", "").strip().lower()
-    if raw_enable not in _TRUE + _FALSE:
+    if raw_enable not in TRUE + FALSE:
         raise RuntimeError(
             "Environment variable SENTRY_ENABLE_LOGS is malformed "
             f"(expected true or false): {raw_enable}"
         )
-    if raw_enable in _FALSE:
+    if raw_enable in FALSE:
         return None
     raw_level = environ.get("SENTRY_LOGS_LEVEL", "INFO").strip()
     if raw_level.isdigit():
@@ -147,6 +146,8 @@ def initialize_from_environ(environ=None):
         return False
 
     logs_level = _logs_level(environ)
+    # Read again for each BadRequest; checked here to stop at a typo.
+    report_all_bad_requests(environ)
     # Sentry 3 does not enable logging automatically.
     integrations = [ZopeIntegration(), _logging_integration(logs_level)]
     raw = environ.get("SENTRY_INTEGRATIONS", "")

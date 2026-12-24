@@ -56,6 +56,8 @@ Features
   also behind a reverse proxy with virtual hosting.
 - Respects the exception types the site's ``error_log`` ignores, such as
   ``NotFound`` and ``Unauthorized``.
+- Leaves out the ``BadRequest`` errors of scanners and other clients, and
+  reports those caused by the site's own pages.
 - Works on plain Zope as well as on Plone, with sentry-sdk 2.x and 3.x.
 
 
@@ -175,6 +177,15 @@ Environment variables of collective.sentry
      - SDK default
      - The maximum length of string values in events, passed to the SDK as
        ``max_value_length``.
+   * - ``SENTRY_FRONTEND_HOSTS``
+     - not set
+     - Comma-separated host names of a frontend on its own host, such as
+       Volto, for example ``www.example.org``. A ``BadRequest`` with a
+       Referer from one of them is reported; see `Bad requests`_.
+   * - ``SENTRY_REPORT_BAD_REQUEST``
+     - ``false``
+     - ``true`` reports every ``BadRequest``; see `Bad requests`_. Accepts
+       the same values as ``SENTRY_ENABLE_LOGS``.
    * - ``SENTRY_OPTIONAL``
      - not set
      - Deprecated and ignored: a missing ``SENTRY_DSN`` never raises an
@@ -182,7 +193,8 @@ Environment variables of collective.sentry
 
 A malformed value of ``SENTRY_ENABLE_LOGS``, ``SENTRY_LOGS_LEVEL``,
 ``SENTRY_TRACES_SAMPLE_RATE``, ``SENTRY_PROFILE_SESSION_SAMPLE_RATE``,
-``SENTRY_INTEGRATIONS`` or ``SENTRY_MAX_LENGTH`` stops the instance at
+``SENTRY_INTEGRATIONS``, ``SENTRY_MAX_LENGTH`` or
+``SENTRY_REPORT_BAD_REQUEST`` stops the instance at
 startup with an error that names the variable.
 
 Environment variables read by sentry-sdk
@@ -458,6 +470,25 @@ Exception types in the *Ignored exception types* of the site's
 control panel in Plone) are not reported. In Plone the site's own
 ``error_log`` applies, also for errors on images, downloads and during
 traversal.
+
+Bad requests
+~~~~~~~~~~~~
+
+Zope answers a request it cannot read with a ``BadRequest`` (400): a form
+field name or a path that is not UTF-8, a broken multipart body. Scanners
+send many of these, and they are no bug in the site. A ``BadRequest`` is not
+reported when:
+
+- it was raised before traversal reached an object below the Zope root,
+  such as while Zope reads the form; or
+- the request has no Referer from the site itself: no Referer, or one whose
+  host is neither the host of the site nor one of
+  ``SENTRY_FRONTEND_HOSTS``.
+
+A ``BadRequest`` caused by the site's own pages, such as a form or a
+frontend sending input that Plone refuses, comes with their Referer and is
+reported. ``SENTRY_REPORT_BAD_REQUEST=true`` reports every ``BadRequest``.
+The error log and the access log are not affected.
 
 
 Migrating from 1.x

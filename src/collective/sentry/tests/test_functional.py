@@ -5,6 +5,7 @@ from plone.app.testing import SITE_OWNER_NAME
 from plone.app.testing import SITE_OWNER_PASSWORD
 from plone.testing.zope import Browser
 from Products.SiteAccess.VirtualHostMonster import VirtualHostMonster
+from unittest import mock
 
 import sentry_sdk
 import transaction
@@ -123,6 +124,48 @@ class TestIgnoredExceptionsBelowViews(FunctionalBase):
     def test_not_ignored_is_still_captured(self):
         events = self._open("/@@sentry-test-boom")
         self.assertEqual(len(events), 1)
+
+
+class TestBadRequest(FunctionalBase):
+    """BadRequest is reported only when the site's own pages caused it (#71)."""
+
+    def _open(self, referer=None):
+        browser = self._browser()
+        if referer is not None:
+            browser.addHeader("Referer", referer)
+        browser.open(self.portal.absolute_url() + "/@@sentry-test-badrequest")
+        self.assertEqual(browser.headers["status"], "400 Bad Request")
+        return self._events()
+
+    def test_form_zope_cannot_read_sends_nothing(self):
+        # A field name that is not UTF-8: processInputs raises BadRequest,
+        # before traversal, also with a Referer of the site.
+        browser = self._browser()
+        browser.addHeader("Referer", self.portal.absolute_url())
+        browser.post(
+            self.portal.absolute_url(),
+            b"\xff=1",
+            "application/x-www-form-urlencoded",
+        )
+        self.assertEqual(browser.headers["status"], "400 Bad Request")
+        self.assertEqual(self._events(), [])
+
+    def test_without_referer_sends_nothing(self):
+        self.assertEqual(self._open(), [])
+
+    def test_referer_of_another_site_sends_nothing(self):
+        self.assertEqual(self._open("https://scanner.example.com/"), [])
+
+    def test_referer_of_the_site_is_reported(self):
+        events = self._open(self.portal.absolute_url() + "/news")
+        self.assertEqual(len(events), 1)
+        self.assertEqual(
+            events[0]["exception"]["values"][-1]["value"], "sentry-test bad request"
+        )
+
+    def test_report_all(self):
+        with mock.patch.dict("os.environ", {"SENTRY_REPORT_BAD_REQUEST": "1"}):
+            self.assertEqual(len(self._open()), 1)
 
 
 class TestLoggingPath(FunctionalBase):
