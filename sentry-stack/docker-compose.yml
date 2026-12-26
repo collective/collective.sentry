@@ -1,4 +1,4 @@
-# Self-hosted Sentry with two Plone 6.2 sites that report to it.
+# Self-hosted Sentry with two Plone 6.2 sites and a Volto that report to it.
 #
 # Start it with ./stack.sh up: that installs self-hosted Sentry in
 # ./self-hosted and writes the .env file used here.
@@ -61,3 +61,19 @@ services:
       SENTRY_LOGS_LEVEL: WARNING
     ports:
       - 127.0.0.1:8092:8080
+
+  # With https://github.com/collective/volto-sentry, as frontend of plone-sdk3.
+  volto:
+    build:
+      context: volto
+    depends_on:
+      plone-sdk3:
+        condition: service_healthy
+    environment:
+      RAZZLE_INTERNAL_API_PATH: http://plone-sdk3:8080/Plone
+      RAZZLE_API_PATH: http://localhost:8094
+      RAZZLE_SENTRY_DSN: http://${SENTRY_PUBLIC_KEY}@nginx/1
+      RAZZLE_SENTRY_BACKEND_CONFIG: '{"environment": "volto"}'
+      RAZZLE_SENTRY_TRACES_SAMPLE_RATE: "1.0"
+    ports:
+      - 127.0.0.1:8094:3000

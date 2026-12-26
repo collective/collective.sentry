@@ -1,10 +1,12 @@
-"""Check in Sentry itself what the Plone sites of docker-compose.yml reported."""
+"""Check in Sentry itself what the sites of docker-compose.yml reported."""
 
 from pathlib import Path
 
 import json
 import pytest
+import random
 import requests
+import string
 import time
 import uuid
 
@@ -18,6 +20,7 @@ SITES = {
     "sdk2": "http://localhost:8092/Plone",
     "sdk3": "http://localhost:8093/Plone",
 }
+VOLTO = "http://localhost:8094"
 
 
 @pytest.fixture(scope="session")
@@ -42,9 +45,11 @@ class Request:
         self.sentry = sentry
         self.site = site
         self.trace = uuid.uuid4().hex
-        self.response = requests.get(
-            f"{SITES[site]}{path}",
-            headers={"sentry-trace": f"{self.trace}-{PARENT_SPAN}-1"},
+        self.response = self.get(f"{SITES[site]}{path}")
+
+    def get(self, url):
+        return requests.get(
+            url, headers={"sentry-trace": f"{self.trace}-{PARENT_SPAN}-1"}
         )
 
     def poll(self, url, params, ready=bool):
@@ -66,13 +71,13 @@ class Request:
                 )
             time.sleep(2)
 
-    def events(self, dataset, fields, ready=bool):
+    def events(self, dataset, fields, ready=bool, query=None):
         rows = self.poll(
             "organizations/sentry/events/",
             {
                 "dataset": dataset,
                 "field": fields,
-                "query": f"trace:{self.trace}",
+                "query": query or f"trace:{self.trace}",
                 "project": 1,
                 "statsPeriod": "1h",
             },
@@ -99,6 +104,25 @@ class Request:
         rows = self.events("spans", fields)
         (root,) = (row for row in rows if row["is_transaction"])
         return root
+
+
+class VoltoRequest(Request):
+    """One request to Volto, found by its path: it starts a trace of its own."""
+
+    def __init__(self, sentry, path):
+        self.sentry = sentry
+        self.site = "volto"
+        self.trace = self.visitor_trace = uuid.uuid4().hex
+        # Letters only: Sentry replaces IDs and numbers in these names by "*".
+        self.path = f"{path}/{''.join(random.choices(string.ascii_lowercase, k=20))}"
+        self.response = self.get(f"{VOLTO}{self.path}")
+        (root,) = self.events(
+            "spans",
+            ["trace", "span.op", "http.response_status_code", "environment"],
+            query=f'transaction:"{self.path}" is_transaction:true',
+        )
+        self.root = root
+        self.trace = root["trace"]
 
 
 @pytest.fixture(params=SITES)
@@ -174,3 +198,52 @@ def test_profile(visit):
     )
     functions = {frame["function"] for frame in chunk["profile"]["frames"]}
     assert any("SlowView" in name or "burn" in name for name in functions)
+
+
+def test_volto_trace(sentry):
+    """A page visit is one trace: the request to Volto and those to Plone."""
+    request = VoltoRequest(sentry, "/no-such-page")
+    assert request.response.status_code == 404
+    assert request.root["span.op"] == "http.server"
+    assert request.root["environment"] == "volto"
+    # A visitor cannot force tracing.
+    assert request.trace != request.visitor_trace
+
+    def split(rows):
+        calls = {row["id"] for row in rows if row["span.op"] == "http.client"}
+        plone = [
+            row
+            for row in rows
+            if row["is_transaction"] and row["environment"] == "sdk3"
+        ]
+        return calls, plone
+
+    def is_complete(rows):
+        calls, plone = split(rows)
+        return calls and len(plone) >= len(calls)
+
+    rows = request.events(
+        "spans",
+        [
+            "id",
+            "parent_span",
+            "transaction",
+            "span.op",
+            "environment",
+            "is_transaction",
+        ],
+        ready=is_complete,
+    )
+    calls, plone = split(rows)
+    assert {row["parent_span"] for row in plone} == calls
+    assert any(row["transaction"].endswith(request.path) for row in plone)
+
+
+def test_volto_error_in_trace(sentry):
+    """An error while Volto renders a page on the server is in its trace."""
+    request = VoltoRequest(sentry, "/sentry-test-error")
+    assert request.response.status_code == 500
+    errors = request.events("errors", ["id", "title", "environment"])
+    assert ("Error: sentry-test volto", "volto") in {
+        (error["title"], error["environment"]) for error in errors
+    }
